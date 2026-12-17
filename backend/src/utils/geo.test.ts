@@ -9,7 +9,7 @@ import {
   getGeohashNeighbor,
   getGeohashNeighbors,
   haversineDistanceKm,
-} from './geo.ts';
+} from './geo.js';
 
 test('encodeGeohash matches expected precision-4 prefix for Patna coordinates', () => {
   const hash = encodeGeohash(25.5941, 85.1376, 4);

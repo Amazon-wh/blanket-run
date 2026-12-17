@@ -7,3 +7,4 @@ dist/
 .aws-sam/
 .serverless/
 coverage/
+backend/dist/
