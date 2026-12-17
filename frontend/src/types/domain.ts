@@ -1,0 +1,209 @@
+export type Role =
+  | 'DONOR'
+  | 'CENTRE_OPERATOR'
+  | 'SHELTER_OPERATOR'
+  | 'VOLUNTEER'
+  | 'ADMIN';
+
+export type ItemType = 'BLANKET' | 'JACKET';
+
+export type ItemCondition = 'NEW' | 'GOOD' | 'FAIR';
+
+export type FulfilmentMethod = 'PICKUP' | 'DROPOFF';
+
+export type UrgencyLevel = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
+
+export interface GeoPoint {
+  latitude: number;
+  longitude: number;
+}
+
+export interface UserProfile {
+  userId: string;
+  name: string;
+  email: string;
+  role: Role;
+  centerId?: string | null;
+  shelterId?: string | null;
+  volunteerId?: string | null;
+}
+
+export type DonationStatus =
+  | 'CREATED'
+  | 'PICKUP_SCHEDULED'
+  | 'COLLECTED'
+  | 'DROPPED_OFF'
+  | 'VERIFIED'
+  | 'REJECTED'
+  | 'ADDED_TO_INVENTORY';
+
+export interface DonationItem {
+  itemType: ItemType;
+  quantity: number;
+  condition: ItemCondition;
+}
+
+export interface Donation {
+  donationId: string;
+  donorId: string;
+  centerId?: string;
+  items: DonationItem[];
+  fulfilmentMethod: FulfilmentMethod;
+  pickupLocation?: GeoPoint;
+  photoKeys?: string[];
+  notes?: string;
+  status: DonationStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface InventoryAggregate {
+  itemType: ItemType;
+  totalReceived: number;
+  available: number;
+  reserved: number;
+  pickedUp: number;
+  delivered: number;
+  updatedAt: string;
+}
+
+export interface CentreProfile {
+  centerId: string;
+  name: string;
+  address?: string;
+  location: GeoPoint;
+  geohash?: string;
+  distanceKm?: number;
+  inventory?: Partial<Record<ItemType, InventoryAggregate>>;
+}
+
+export type BundleStatus =
+  | 'AVAILABLE'
+  | 'RESERVED'
+  | 'PICKED_UP'
+  | 'DELIVERED'
+  | 'CANCELLED';
+
+export interface Bundle {
+  bundleId: string;
+  centerId: string;
+  donationId?: string;
+  itemType: ItemType;
+  quantity: number;
+  status: BundleStatus;
+  qrTokenId: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type RequestStatus =
+  | 'OPEN'
+  | 'PARTIALLY_ALLOCATED'
+  | 'FULLY_ALLOCATED'
+  | 'IN_PROGRESS'
+  | 'FULFILLED'
+  | 'ON_HOLD'
+  | 'CANCELLED';
+
+export interface ShelterRequest {
+  requestId: string;
+  shelterId: string;
+  shelterName?: string;
+  itemType: ItemType;
+  quantity: number;
+  allocatedQuantity: number;
+  deliveredQuantity: number;
+  urgency: UrgencyLevel;
+  status: RequestStatus;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Alias matching PLAN.MD phase-0 naming while preserving ShelterRequest clarity */
+export type Request = ShelterRequest;
+
+export type VolunteerStatus = 'AVAILABLE' | 'BUSY' | 'OFFLINE';
+
+export interface VolunteerProfile {
+  volunteerId: string;
+  name: string;
+  status: VolunteerStatus;
+  vehicleType: string;
+  capacityUnits: number;
+  location?: GeoPoint;
+  geohash?: string;
+  distanceKm?: number;
+}
+
+export type ReservationStatus =
+  | 'ACTIVE'
+  | 'CONFIRMED'
+  | 'PICKED_UP'
+  | 'COMPLETED'
+  | 'CANCELLED'
+  | 'EXPIRED';
+
+export interface Reservation {
+  reservationId: string;
+  centerId: string;
+  volunteerId: string;
+  requestId: string;
+  bundleId?: string;
+  itemType: ItemType;
+  quantity: number;
+  status: ReservationStatus;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export type DeliveryStatus =
+  | 'ASSIGNED'
+  | 'PICKUP_PENDING'
+  | 'IN_TRANSIT'
+  | 'DELIVERED'
+  | 'EXCEPTION';
+
+export interface Delivery {
+  deliveryId: string;
+  reservationId: string;
+  requestId: string;
+  centerId: string;
+  shelterId: string;
+  volunteerId: string;
+  bundleId?: string;
+  itemType: ItemType;
+  quantity: number;
+  deliveredQuantity?: number;
+  status: DeliveryStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface HealthResponse {
+  status: 'ok' | string;
+  service: string;
+  timestamp: string;
+}
+
+export type ApiErrorCode =
+  | 'VALIDATION_ERROR'
+  | 'UNAUTHORIZED'
+  | 'FORBIDDEN'
+  | 'NOT_FOUND'
+  | 'INSUFFICIENT_INVENTORY'
+  | 'ALREADY_SCANNED'
+  | 'STATE_CONFLICT'
+  | 'INVALID_TRANSITION'
+  | 'RATE_LIMITED'
+  | 'INTERNAL_ERROR'
+  | 'NETWORK_ERROR'
+  | string;
+
+export interface ApiErrorEnvelope {
+  error: {
+    code: ApiErrorCode;
+    message: string;
+    details?: unknown;
+  };
+}
