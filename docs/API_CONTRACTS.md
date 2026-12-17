@@ -64,6 +64,12 @@ Public liveness check for local dev, API Gateway + Lambda, and frontend connecti
 }
 ```
 
+### `GET /health/ready`
+- **Access:** Authenticated
+- **Behavior:** Verifies DynamoDB base-table access, queries GSI1, GSI2, and GSI3 by partition key (no table scan), and exercises conditional transactional write/delete access with a short-lived probe item.
+- **Response `200`:** `{ "status": "ok", "service": "blanket-run-api", "dependencies": { "dynamodb": "ok", "indexes": ["GSI1", "GSI2", "GSI3"] } }`
+- **Response `503`:** DynamoDB or a required index/permission is unavailable.
+
 ### `POST /auth/register` / `POST /auth/login`
 *(Used when running verified JWT auth; skipped if Cognito Hosted UI handles auth directly.)*
 - **Login Request:** `{ "email": string, "password": string }`
@@ -71,6 +77,8 @@ Public liveness check for local dev, API Gateway + Lambda, and frontend connecti
 
 ### `GET /auth/me`
 - **Access:** Authenticated
+- **Identity:** API Gateway's Cognito JWT authorizer claims in Lambda; locally, an ID token verified against the configured Cognito User Pool issuer and app client.
+- **Role:** Exactly one of the `DONOR`, `CENTRE_OPERATOR`, `SHELTER_OPERATOR`, `VOLUNTEER`, or `ADMIN` Cognito groups is required.
 - **Response `200`:**
 ```json
 {

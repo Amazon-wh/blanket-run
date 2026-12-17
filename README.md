@@ -31,6 +31,7 @@ oversight into one application.
 -   [Security and privacy](#security-and-privacy)
 -   [Testing](#testing)
 -   [Deployment](#deployment)
+-   [Phase 0 AWS infrastructure](docs/PHASE0_INFRASTRUCTURE.md)
 -   [Roadmap](#roadmap)
 -   [Contributing](#contributing)
 -   [License](#license)
@@ -169,36 +170,27 @@ frontend is not authorization.
 ## System architecture
 
 ``` text
-                         ┌─────────────────────────────┐
-                         │       React application     │
-                         │                             │
-                         │ Donor │ Shelter │ Volunteer │
-                         │       │ Admin map/dashboard │
-                         └──────────────┬──────────────┘
-                                        │ HTTPS / WebSocket
-                         ┌──────────────▼──────────────┐
-                         │       Node.js + Express    │
-                         │                             │
-                         │ Auth / RBAC                 │
-                         │ Donations / Inventory       │
-                         │ Requests / Dispatch         │
-                         │ Matching / Routes           │
-                         │ QR / Analytics              │
-                         └───────┬───────────┬─────────┘
-                                 │           │
-                    ┌────────────▼───┐   ┌───▼────────────────┐
-                    │   DynamoDB     │   │    Amazon S3       │
-                    │ Operational    │   │ Photos / proofs    │
-                    │ records        │   │ via presigned URLs │
-                    └────────────────┘   └────────────────────┘
-                                 │
-                    ┌────────────▼───────────────────────────┐
-                    │ External / supporting services         │
-                    │ OpenStreetMap · OSRM · SNS / FCM        │
-                    │ EventBridge + Lambda for expiry jobs   │
-                    │ Optional Python demand-prediction API   │
-                    └────────────────────────────────────────┘
+React + TypeScript + Tailwind
+        │
+        ├── Amplify Hosting
+        ├── HTTPS ── API Gateway HTTP API ── Node.js/TypeScript Lambda
+        │                                      Express modular monolith
+        └── WebSocket ── API Gateway WebSocket API ── Lambda
+                                                   │
+             Cognito JWT authorizer ───────────────┤
+                                                   ├── DynamoDB single table
+                                                   ├── Private S3 uploads
+                                                   └── Amazon Location Routes
+
+Later-phase async work: DynamoDB Streams/EventBridge, SQS/DLQs, and
+EventBridge Scheduler + Lambda for reservation expiry.
 ```
+
+Phase 0 provides public health, Cognito-protected `/auth/me`, and
+authenticated DynamoDB readiness through the Express-on-Lambda API.
+Product workflow routes are still planned, and the WebSocket Lambda
+remains a placeholder. See the
+[Phase 0 AWS infrastructure guide](docs/PHASE0_INFRASTRUCTURE.md).
 
 ### Architectural principles
 
@@ -226,8 +218,12 @@ frontend is not authorization.
 
   Maps                    Leaflet + OpenStreetMap Operational map
 
-  Backend                 Node.js + Express       REST API and business
-                                                  logic
+  Frontend hosting        AWS Amplify Hosting     Static frontend hosting
+
+  REST API                API Gateway HTTP API    Lambda API entry point
+
+  Backend                 Node.js + TypeScript    Express modular
+                                                  monolith (target)
 
   Database                Amazon DynamoDB         Operational records and
                                                   transactions
@@ -235,23 +231,23 @@ frontend is not authorization.
   File storage            Amazon S3               Donation images and
                                                   delivery evidence
 
-  Authentication          Amazon Cognito or       Identity and access
-                          verified JWT provider   
+  Authentication          Amazon Cognito          Identity and JWT claims
 
-  Real-time               Socket.IO               Live dashboard updates
+  Real-time               API Gateway WebSocket   Live dashboard updates
+                          API + Lambda             (planned)
 
-  Routing                 OSRM or GraphHopper     Route distance/time
-                                                  estimates
+  Routing                 Amazon Location         Route and matrix estimates
+                          Service
 
-  Notifications           Amazon SNS and/or       Alerts
-                          Firebase Cloud          
-                          Messaging               
+  Notifications           Amazon SNS              Optional alerts
 
-  Scheduled jobs          EventBridge + Lambda or Reservation expiry and
-                          a worker                background processing
+  Scheduled jobs          EventBridge Scheduler   Reservation expiry
+                          + Lambda                (later phase)
 
-  Optional ML             Python + FastAPI +      Demand forecasting
-                          scikit-learn            experiments
+  Infrastructure          AWS SAM                 Stack definition and build
+
+  Optional ML             Amazon SageMaker AI     Demand prediction only if
+                                                  historical data permits
   -----------------------------------------------------------------------
 
 Choose one authentication approach and one notification provider for the
@@ -307,19 +303,17 @@ Adapt this structure to the actual repository as it evolves.
 
 ## Getting started
 
-> The commands below are a suggested setup. Adjust package scripts and
-> filenames to match the implementation in this repository.
+> The commands below match the Phase 0 scripts in this repository.
 
 ### Prerequisites
 
--   Node.js LTS and npm
+-   Node.js 22 LTS (22.18 or later; 22.24 is the recommended baseline)
+    and npm
+-   Docker Desktop for Mac, for the local DynamoDB-compatible table
 -   An AWS account and an AWS region
--   AWS CLI configured for local development, or another secure
-    credential mechanism
--   DynamoDB table created with the key schema and indexes documented in
-    `docs/IMPLEMENTATION.md`
--   An S3 bucket if image uploads are enabled
--   Optional: OSRM-compatible routing service
+-   AWS CLI, AWS SAM CLI, and an approved AWS profile for AWS operations
+-   See [Phase 0 AWS infrastructure](docs/PHASE0_INFRASTRUCTURE.md) for
+    Node setup, local health check, validation, and deployment commands.
 
 ### 1. Clone the repository
 
@@ -331,30 +325,45 @@ cd blanket-run
 ### 2. Install dependencies
 
 ``` bash
-cd backend
-npm install
-
-cd ../frontend
-npm install
+npm ci --prefix backend
+npm ci --prefix frontend
 ```
 
 ### 3. Configure environment variables
 
-Create local environment files from the examples:
+The Vite frontend reads `.env.local`; the backend reads `.env` using
+Node's built-in env-file support:
 
 ``` bash
-cp .env.example .env
+cp frontend/.env.example frontend/.env.local
+cp backend/.env.example backend/.env
 ```
 
-Use separate frontend and backend environment files if your build
-tooling requires it. Never commit real credentials.
+Do not put AWS credentials, Cognito passwords, or tokens in either file.
+Use an AWS profile for AWS CLI tools.
 
-### 4. Start the backend
+### 4. Start local DynamoDB and the backend
 
-``` bash
-cd backend
-npm run dev
+Start DynamoDB Local in one terminal:
+
+```bash
+docker run --rm --name blanket-run-dynamodb \
+  -p 127.0.0.1:8000:8000 amazon/dynamodb-local:latest \
+  -jar DynamoDBLocal.jar -sharedDb -inMemory
 ```
+
+In another terminal, create and check the local table, then start the API:
+
+```bash
+DYNAMODB_ENDPOINT=http://localhost:8000 TABLE_NAME=BlanketRun npm --prefix backend run dev:db:setup
+DYNAMODB_ENDPOINT=http://localhost:8000 TABLE_NAME=BlanketRun npm --prefix backend run dev:db:check
+DYNAMODB_ENDPOINT=http://localhost:8000 TABLE_NAME=BlanketRun npm --prefix backend run dev
+```
+
+The local API exposes public `GET /api/v1/health`, protected
+`GET /api/v1/auth/me`, and protected `GET /api/v1/health/ready`. Readiness
+checks base-table read/write access and queries each GSI without scanning.
+Other product API routes remain unimplemented.
 
 ### 5. Start the frontend
 
@@ -369,30 +378,33 @@ Open the local URL printed by the frontend development server.
 
 ## Configuration
 
-Example backend environment variables:
+Backend environment variables (the example config points to DynamoDB Local):
 
 ``` dotenv
-NODE_ENV=development
 PORT=4000
 AWS_REGION=ap-south-1
-DYNAMODB_TABLE=BlanketRun
-S3_BUCKET_NAME=your-private-bucket
-COGNITO_USER_POOL_ID=your-user-pool-id
-COGNITO_CLIENT_ID=your-client-id
+TABLE_NAME=BlanketRun
+DYNAMODB_ENDPOINT=http://localhost:8000
+UPLOAD_BUCKET=
+USER_POOL_ID=
+USER_POOL_CLIENT_ID=
 FRONTEND_ORIGIN=http://localhost:5173
-OSRM_BASE_URL=https://router.project-osrm.org
 ```
 
 Example frontend variable:
 
 ``` dotenv
 VITE_API_BASE_URL=http://localhost:4000/api/v1
+VITE_COGNITO_USER_POOL_ID=
+VITE_COGNITO_CLIENT_ID=
 ```
 
-These are configuration names, not credentials. Add only variables that
-the code actually uses. For local AWS access, prefer an AWS profile or
-IAM role rather than placing access keys in source code or frontend
-variables.
+The frontend health status calls the local API by default. Cognito sign-in
+requires the deployed User Pool outputs; UI-only demo role switching is
+not authentication. For Lambda, omit `DYNAMODB_ENDPOINT`; the SDK uses
+the function's AWS region and least-privilege execution role. See
+[Phase 0 AWS infrastructure](docs/PHASE0_INFRASTRUCTURE.md) for SAM
+validation, deployment, and post-deployment checks.
 
 ## Main workflows
 
@@ -553,7 +565,7 @@ maintained alongside the backend code or in an OpenAPI specification.
 
 ## Real-time events
 
-Suggested Socket.IO event names:
+Suggested API Gateway WebSocket event names:
 
 -   `inventory.updated`
 -   `request.created`
@@ -563,10 +575,12 @@ Suggested Socket.IO event names:
 -   `delivery.status`
 -   `emergency.created`
 
-Use authenticated rooms and role-based subscriptions. Do not broadcast
-precise volunteer or beneficiary locations to all users. Emit events
-only after the corresponding database operation succeeds. Clients should
-re-fetch authoritative state after reconnecting.
+Authorize connection memberships and subscriptions on the server; do not
+trust client-supplied user or room identifiers. Do not broadcast precise
+volunteer or beneficiary locations to all users. Emit events only after
+the corresponding database operation succeeds. Clients should re-fetch
+authoritative state after reconnecting. The Phase 0 WebSocket handler
+remains a placeholder that rejects connections.
 
 ## Security and privacy
 
@@ -609,21 +623,22 @@ operations idempotent.
 
 ## Deployment
 
-A practical initial deployment:
+A practical target deployment:
 
   Component        Suggested service
   ---------------- -----------------------------
-  React frontend   Vercel or S3 + CloudFront
-  Node.js API      AWS App Runner, ECS, or EC2
-  Database         DynamoDB
+  React frontend   AWS Amplify Hosting
+  REST API         API Gateway HTTP API + Lambda
+  WebSocket        API Gateway WebSocket API + Lambda
+  Database         DynamoDB single table
   File storage     Private S3 bucket
-  Authentication   Amazon Cognito
-  Expiry worker    EventBridge + Lambda
-  Notifications    SNS / FCM
+  Authentication   Amazon Cognito JWT authorizer
+  Infrastructure   AWS SAM
 
-For a hackathon, a single deployed Express service is often simpler than
-splitting the API into multiple functions. Socket.IO deployment must
-support persistent WebSocket connections; choose hosting accordingly.
+The exact development deployment and resource-verification commands are
+in the [Phase 0 AWS infrastructure guide](docs/PHASE0_INFRASTRUCTURE.md).
+The guide describes resources only; deploying them is an explicit
+operator action.
 
 ## Roadmap
 
