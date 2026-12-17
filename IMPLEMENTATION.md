@@ -39,35 +39,37 @@ Add matching, routing, and demand intelligence incrementally.
 ## 2. High-level architecture
 
 ``` text
-React + TypeScript
+React + TypeScript + Tailwind
   ├── Donor portal
   ├── Collection-centre portal
   ├── Shelter portal
   ├── Volunteer portal
   └── Admin command map
           │
-          ├── REST / HTTPS
-          └── Socket.IO
-                  │
-          Node.js + Express
-            ├── Authentication / RBAC
-            ├── Donations
-            ├── Inventory
-            ├── Shelter requests
-            ├── Bundles / QR
-            ├── Reservations
-            ├── Dispatch / deliveries
-            ├── Matching / routes
-            └── Analytics
-                  │
-       ┌──────────┼───────────┐
-       │          │           │
-   DynamoDB       S3       External APIs
-   records      media     OSRM / maps
-       │
-  EventBridge + Lambda
-  reservation expiry / jobs
+    AWS Amplify Hosting
+          │
+    ┌─────┴───────────────┐
+    │                     │
+API Gateway HTTP API   API Gateway WebSocket API
+    │                     │
+Node.js / TypeScript Lambda functions
+    │
+    ├── Express modular monolith (target REST API)
+    ├── Cognito JWT authorizer and role groups
+    ├── DynamoDB single table
+    ├── Private S3 uploads
+    └── Amazon Location Service Routes
+
+Later phases: DynamoDB Streams/EventBridge, SQS with DLQs, and
+EventBridge Scheduler + Lambda for reservation expiry.
 ```
+
+Phase 0 now provides a public health route, Cognito-verified `/auth/me`,
+an authenticated DynamoDB readiness probe, local DynamoDB table setup,
+and Cognito SRP sign-in in the frontend. Product workflow APIs and
+authenticated WebSocket/realtime features remain unimplemented. See
+[Track D Phase 0 infrastructure](./docs/PHASE0_INFRASTRUCTURE.md) for
+the current resources, local checks, deployment guide, and limitations.
 
 ### Backend module boundaries
 
@@ -84,7 +86,7 @@ React + TypeScript
   `matching`       Candidate generation and scoring
   `routes`         Route estimates and stop ordering
   `analytics`      Operational metrics and reporting
-  `realtime`       Authenticated Socket.IO rooms and events
+  `realtime`       Authorized API Gateway WebSocket connections and events
 
 Keep modules in one deployable application initially. Modules should
 call service functions, not import each other's database internals.
@@ -695,7 +697,8 @@ A volunteer is eligible only if:
 
 For a single pickup and multiple shelter stops:
 
-1.  Obtain route matrix/durations from OSRM or another routing engine.
+1.  Prefer Amazon Location Service for route matrix/duration estimates;
+    use the configured routing fallback when it is unavailable.
 2.  Start at the pickup centre.
 3.  Create a stop sequence using nearest-neighbour as a baseline.
 4.  Improve it with 2-opt if time permits.
@@ -757,9 +760,12 @@ Upload sequence:
 Do not trust a filename or MIME type supplied by the browser without
 validation. Consider malware scanning for a production deployment.
 
-## 12. Real-time updates with Socket.IO
+## 12. Real-time updates with API Gateway WebSocket API
 
-Suggested event names:
+The target transport is API Gateway WebSocket API with Lambda routes
+(`$connect`, `$disconnect`, `$default`) and
+`ApiGatewayManagementApiClient` for server-to-client posts. Suggested
+event names:
 
   Event                  Payload summary
   ---------------------- ------------------------------------------
@@ -771,20 +777,23 @@ Suggested event names:
   `volunteer.location`   Authorized location update
   `emergency.created`    Emergency ID, affected area/priority
 
-### Room strategy
+### Connection authorization
 
--   `admins`: approved administrators
--   `centre:<centreId>`: authorized operators for that centre
--   `shelter:<shelterId>`: authorized shelter staff
--   `volunteer:<volunteerId>`: that volunteer's private task updates
+-   Verify Cognito/JWT identity at `$connect`.
+-   Store each connection with server-authorized role/entity memberships
+    in DynamoDB; never trust room or user identifiers supplied by a
+    client.
+-   Authorize subscription and message routes server-side.
+-   Remove connection records on `$disconnect` and remove stale
+    connections after API Gateway returns `410 Gone`.
 
-Authenticate the socket handshake and authorize room joins on the
-server. Never accept arbitrary room names from a client without checking
-permissions.
+The Phase 0 WebSocket Lambda is only a placeholder and intentionally
+rejects `$connect` with `401`. It does not yet authenticate, persist
+connections, or broadcast events.
 
 ### Event reliability
 
-Socket.IO is not the database. Emit only after successful writes.
+WebSocket events are not the database. Emit only after successful writes.
 Include an event ID and entity version/timestamp. On reconnect, clients
 should fetch current state from REST endpoints. For stronger delivery
 guarantees, consider a DynamoDB outbox/event record written in the same
@@ -872,7 +881,7 @@ does not demonstrate logistics coordination.
 
 ## 15. Notifications
 
-Use in-app Socket.IO updates for active sessions and push/SMS/email
+Use in-app API Gateway WebSocket updates for active sessions and push/SMS/email
 providers only where useful.
 
 Notify users about:
@@ -1004,22 +1013,19 @@ request with the same idempotency key.
 
 ## 20. Deployment plan
 
-### Suggested hackathon deployment
+The target deployment is AWS Amplify Hosting for the frontend, API
+Gateway HTTP API + Lambda for REST, API Gateway WebSocket API + Lambda
+for realtime, Cognito for identity, DynamoDB for operational state, and
+private S3 for files. Keep the REST backend a modular monolith. AWS SAM
+defines the stack in `infrastructure/template.yaml`.
 
-  Component            Option
-  -------------------- ----------------------------
-  React                Vercel
-  Express API          AWS App Runner / EC2 / ECS
-  DynamoDB             AWS managed table
-  S3                   Private bucket
-  Authentication       Cognito
-  Reservation expiry   EventBridge + Lambda
-  Routing              OSRM-compatible service
-  Notifications        FCM / SNS
-
-Use a single AWS region for the hackathon. Create separate development
-and production resources if time permits. Add basic health checks and
-structured logs.
+The Phase 0 development commands, required parameters, resource checks,
+and cautious cleanup procedure are in
+[Track D Phase 0 infrastructure](./docs/PHASE0_INFRASTRUCTURE.md).
+Deployment is an explicit operator action. The current Phase 0 template
+does not yet define expiry workers, event consumers, SQS/DLQs, or
+reservation-release workflows; do not treat those later-phase features
+as deployed.
 
 ### Operational considerations
 
@@ -1029,8 +1035,8 @@ structured logs.
 -   Add request IDs to logs.
 -   Set S3 CORS narrowly for the frontend origin.
 -   Use HTTPS in deployed environments.
--   Ensure the WebSocket hosting platform supports persistent
-    connections.
+-   Keep the WebSocket API Gateway URL and frontend origin configured
+    separately.
 
 ## 21. 72-hour implementation schedule
 
@@ -1082,7 +1088,8 @@ matching - Volunteer suitability - Route optimization and optional
 demand estimation
 
 **Member 4 --- Integration and cloud** - S3 uploads and QR workflow -
-Socket.IO - AWS deployment and IAM - Test automation, demo data, and QA
+API Gateway WebSocket - AWS deployment and IAM - Test automation, demo
+data, and QA
 
 For a three-person team, Member 3 can own QR/S3 or Member 1 can own map
 visualization while Member 2 owns deployment. Assign one person clear
@@ -1154,15 +1161,15 @@ Keep this section updated when implementation choices are finalized:
 
   Decision             Current proposal            Final implementation
   -------------------- --------------------------- ----------------------
-  Authentication       Cognito                     TODO
-  DynamoDB table       Single table `BlanketRun`   TODO
-  GSIs                 GSI1 / GSI2 / GSI3          TODO
-  File storage         Private S3 bucket           TODO
-  Realtime             Socket.IO                   TODO
-  Reservation expiry   EventBridge + Lambda        TODO
-  Routing              OSRM                        TODO
-  Deployment           Vercel + AWS API hosting    TODO
-  Demand prediction    Optional Python service     TODO
+  Authentication       Cognito JWT + role groups   Implemented; live role verification pending
+  DynamoDB table       Single table `BlanketRun`   Dev stack deployed; Lambda access verification pending
+  GSIs                 GSI1 / GSI2 / GSI3          SAM/local schema defined; live access verification pending
+  File storage         Private S3 bucket           Dev stack deployed; resource verification pending
+  Realtime             API Gateway WebSocket       Placeholder only; auth/broadcast deferred
+  Reservation expiry   EventBridge + Lambda        Deferred to Phase 2
+  Routing              Amazon Location Service     TODO
+  Deployment           Amplify + API Gateway       Dev stack deployed; live API and Amplify verification pending
+  Demand prediction    Optional SageMaker AI       TODO
 
 ------------------------------------------------------------------------
 

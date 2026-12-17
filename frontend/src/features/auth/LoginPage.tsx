@@ -6,6 +6,7 @@ import {
   useAuth,
 } from '../../context/AuthContext';
 import { ApiClientError, getApiBaseUrl } from '../../services/apiClient';
+import { signInWithCognito } from '../../services/cognitoAuth';
 import type { Role } from '../../types/domain';
 
 const ROLES: Array<{ role: Role; summary: string }> = [
@@ -35,6 +36,8 @@ export function LoginPage() {
   const { loginDemoRole, loginWithToken } = useAuth();
   const navigate = useNavigate();
   const [bearerToken, setBearerToken] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -53,13 +56,32 @@ export function LoginPage() {
     setSubmitting(true);
     setError(null);
     try {
-      await loginWithToken(bearerToken.trim());
-      navigate('/admin/map');
+      const profile = await loginWithToken(bearerToken.trim());
+      navigate(ROLE_HOME_PATH[profile.role]);
     } catch (err) {
       if (err instanceof ApiClientError) {
         setError(`[${err.code}] ${err.message}`);
       } else {
         setError('Unable to verify token against /auth/me.');
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCognitoSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setError(null);
+    try {
+      const token = await signInWithCognito(email.trim(), password);
+      const profile = await loginWithToken(token);
+      navigate(ROLE_HOME_PATH[profile.role]);
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setError(`[${err.code}] ${err.message}`);
+      } else {
+        setError(err instanceof Error ? err.message : 'Cognito sign-in failed.');
       }
     } finally {
       setSubmitting(false);
@@ -86,8 +108,8 @@ export function LoginPage() {
             Phase 0 Role Workspace Preview
           </h2>
           <p className="mt-1 text-xs text-slate-400">
-            Select a role below to navigate its shell routes immediately while
-            backend auth endpoints are built.
+            Sign in with Cognito, verify an existing ID token, or use a demo role
+            for UI-only navigation.
           </p>
 
           <div className="mt-4 space-y-2.5">
@@ -114,6 +136,40 @@ export function LoginPage() {
 
         <div className="md:col-span-2 rounded-2xl bg-slate-900 border border-slate-800 p-6 flex flex-col justify-between">
           <div>
+            <h2 className="text-base font-semibold text-white">Sign in with Cognito</h2>
+            <form onSubmit={handleCognitoSubmit} className="mt-3 space-y-3">
+              <label className="block text-xs font-medium text-slate-300">
+                Email
+                <input
+                  type="email"
+                  autoComplete="username"
+                  required
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+                />
+              </label>
+              <label className="block text-xs font-medium text-slate-300">
+                Password
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-60"
+              >
+                {submitting ? 'Signing in...' : 'Sign in'}
+              </button>
+            </form>
+
+            <div className="my-5 border-t border-slate-800" />
             <h2 className="text-base font-semibold text-white">
               Verify Backend Token
             </h2>
@@ -122,7 +178,7 @@ export function LoginPage() {
               <code className="text-amber-300">{getApiBaseUrl()}/auth/me</code>.
             </p>
 
-            <form onSubmit={handleTokenSubmit} className="mt-4 space-y-3">
+            <form onSubmit={handleTokenSubmit} className="mt-3 space-y-3">
               <div>
                 <label
                   htmlFor="bearer-token"
