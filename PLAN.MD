@@ -11,10 +11,10 @@ Designed for a **4-person team**. If you have **3 people**, merge **Track C** an
 
 | Track | Role Title | Primary Ownership | Key Modules / Directories |
 | :--- | :--- | :--- | :--- |
-| **Track A** | **Frontend & Map UX** | React + TypeScript + Tailwind UI, 5 role views, Leaflet Admin Command Map, API & Socket client integration | `frontend/src/features/*`, `components/`, `services/` |
-| **Track B** | • **Backend Core & Data** | Stateless Express-on-Lambda modular monolith (`app.ts` + `lambda.ts`), Auth/RBAC, DynamoDB single-table & conditional transactions, Donations, Inventory, Shelters, Reservations, Deliveries | `backend/src/modules/{auth,donations,inventory,shelters,volunteers,reservations,dispatch,analytics}`, `backend/src/lambda.ts` |
-| **Track C** | **Algorithms & Routing** | Geohash + Haversine lookup, Supply–Demand Matching scorer, OSRM route optimization, Rule-based demand estimation | `backend/src/modules/{matching,routes}`, `utils/geo*`, optional `ml/` |
-| **Track D** | **Cloud, Lambda Infra, Realtime, QR/S3 & QA** | AWS SAM/Serverless setup (API Gateway + Lambda, DynamoDB, S3, Cognito/JWT, EventBridge), S3 presigned uploads, Bundle QR generation/scanning, Real-time WebSocket handlers (`$connect`/`$disconnect`/broadcast), Expiry Lambda, Concurrency/E2E tests, Seed data | `infrastructure/`, `backend/src/lambdas/{expiry,websocket}`, `backend/src/modules/{bundles,realtime}`, `tests/` |
+| **Track A** | **Frontend & Map UX** | React + TypeScript + Tailwind UI, 5 role views, multilingual i18next UI, Leaflet/MapLibre Admin Command Map + supply/demand heatmap, API and WebSocket client integration | `frontend/src/features/*`, `components/`, `services/`, `frontend/src/locales/*` |
+| **Track B** | • **Backend Core & Data** | Stateless Express-on-Lambda modular monolith (`app.ts` + `lambda.ts`), Cognito/JWT auth and RBAC, DynamoDB single-table & conditional transactions, Donations, Inventory, Shelters, Reservations, Deliveries | `backend/src/modules/{auth,donations,inventory,shelters,volunteers,reservations,dispatch,analytics}`, `backend/src/lambda.ts` |
+| **Track C** | **Algorithms & Routing** | Geohash + Haversine lookup, supply–demand matching, Amazon Location routing/fallback, rule-based demand estimation, optional workload and demand enhancements | `backend/src/modules/{matching,routes}`, `utils/geo*`, optional `ml/` |
+| **Track D** | **Cloud, Lambda Infra, Realtime, QR/S3 & QA** | AWS SAM setup (API Gateway HTTP/WebSocket APIs + Lambda, DynamoDB, S3, Cognito, EventBridge, SQS/SNS), S3 presigned uploads, Bundle QR, realtime WebSocket handlers, expiry Scheduler, monitoring, concurrency/E2E tests, seed data | `infrastructure/`, `backend/src/lambdas/{expiry,websocket}`, `backend/src/modules/{bundles,realtime}`, `tests/` |
 
 ### 3-Person Team Fallback Mapping
 - **Person 1 (Frontend + Map):** All of Track A.
@@ -30,12 +30,10 @@ Spend the first **30 minutes** agreeing on these 6 items so nobody gets blocked 
 1. **Lambda Backend Architecture (Lock Local + Prod Parity):**
    - **REST API Lambda:** Keep the Express modular monolith stateless in `app.ts` and wrap it with `serverless-http` in `lambda.ts` behind **Amazon API Gateway (HTTP API)**. Locally, run `server.ts` (`npm run dev`) for fast hot-reload; in AWS, deploy the same modules via **AWS SAM** or **Serverless Framework**.
    - **Worker Lambdas:** Run **Reservation Expiry** as a dedicated Lambda triggered by **Amazon EventBridge Scheduler** (every 1 min). Optionally trigger async audit/alert notifications via EventBridge or DynamoDB Streams.
-   - **Real-Time Transport (Choose 1):**
-     - *100% Serverless (Lambda):* **API Gateway WebSocket API + Lambda** (`$connect`, `$disconnect`, `$default`) storing `CONNECTION#<id>` items in `BlanketRun` and pushing via `@aws-sdk/client-apigatewaymanagementapi`.
-     - *Hybrid:* REST + Expiry on **AWS Lambda**, plus a tiny persistent **Socket.IO** service (App Runner/EC2) if you already have Socket.IO client code ready.
-     - Abstract broadcasting behind a `realtime.emit(...)` service interface so Track B never couples to the transport.
+   - **Real-Time Transport:** Keep the existing **API Gateway WebSocket API + Lambda** path (`$connect`, `$disconnect`, `$default`) as the primary serverless implementation. Store connection records in `BlanketRun` and push via `ApiGatewayManagementApiClient`; do not add AppSync or an extra WebSocket host just for alignment.
+   - Abstract broadcasting behind a `realtime.emit(...)` service interface so Track B never couples to the transport. Polling is only a late fallback, not the target architecture.
 2. **Authentication Strategy:**
-   - *Fastest for Hackathon:* Verified JWT auth (`/auth/register`, `/auth/login`, `/auth/me`) **or** Amazon Cognito Hosted UI/SDK (optionally with an API Gateway JWT Authorizer). **Rule:** Backend middleware must derive `userId` and `role` strictly from the verified token—never trust `role` in a request body.
+   - Target **Amazon Cognito** for sign-in and role-aware access. Use Cognito groups or an approved role claim for the five application roles (Donor, Centre Operator, Shelter Operator, Volunteer, Admin), plus API Gateway JWT authorization where practical. **Rule:** Backend middleware must derive `userId` and `role` strictly from verified Cognito/JWT claims—never trust `role` or `userId` in a request body.
 3. **Database Environment:**
    - Use a shared AWS dev DynamoDB table `BlanketRun` in a single region (e.g., `ap-south-1`), **or** Docker `dynamodb-local` for offline speed with an identical table/GSI creation script in `infrastructure/dynamodb/`.
 4. **API Contract & Shared Types:**
@@ -48,6 +46,51 @@ Spend the first **30 minutes** agreeing on these 6 items so nobody gets blocked 
 
 ---
 
+## Target AWS-Oriented Architecture
+
+- **Frontend:** React + TypeScript + Tailwind CSS, with React Router and Leaflet/MapLibre for interactive map rendering.
+- **Frontend hosting:** AWS Amplify Hosting; Vercel or S3+CloudFront may be used only as a short-term fallback if Amplify setup blocks a core demo.
+- **Identity:** Amazon Cognito with role-based access control for the five application roles.
+- **Backend:** A stateless Node.js/TypeScript Express modular monolith wrapped as a Lambda through `serverless-http`. Keep this REST API modular; do not split it into unnecessary microservices.
+- **API:** Amazon API Gateway HTTP API for REST and the existing API Gateway WebSocket API for realtime updates. Do not add AWS AppSync alongside this stack.
+- **Data:** Amazon DynamoDB with the single-table `BlanketRun` design and focused GSIs. DynamoDB remains the operational source of truth.
+- **Files:** Amazon S3 private buckets with presigned uploads and narrow CORS.
+- **Events and async work:** DynamoDB Streams + Amazon EventBridge for change/audit workflows; Amazon SQS queues with dead-letter queues for retriable asynchronous jobs where useful; Amazon SNS for alerts where useful.
+- **Reservation expiry:** Amazon EventBridge Scheduler invokes a dedicated Lambda. DynamoDB TTL is cleanup only and must never release reserved stock.
+- **Routing:** Amazon Location Service for route calculation/distance/time, Route Matrix, and waypoint optimization where supported. Leaflet/MapLibre remains the frontend renderer and OpenStreetMap tiles remain a practical display choice.
+- **Observability:** Amazon CloudWatch logs, metrics, alarms, and retained Lambda logs.
+- **Infrastructure:** AWS SAM is the preferred target; the existing Serverless Framework remains acceptable if it is already established.
+
+### Feature Priorities
+
+| Priority | Scope |
+| :--- | :--- |
+| **P0 - Mandatory** | Cognito-backed authentication/RBAC, donation verification and inventory, shelter requests, atomic supply-demand matching, reservation/pickup/delivery transitions, reservation expiry and stock release, admin command map/manual override, basic route calculation, concurrency safety, and an end-to-end deployed demo. |
+| **P1 - Important** | Amazon Location Service integration, English/Hindi multilingual UI, donation/demand heatmaps, basic volunteer workload balancing, realtime updates, and QR verification where already planned. |
+| **P2 - Optional** | SageMaker demand prediction, advanced volunteer reliability scoring, advanced multi-stop optimization, and dynamic translation of user-generated content. P2 work starts only after P0 is stable and P1 time permits. |
+
+### Routing Module Contract
+
+- Keep matching and allocation independent of a particular provider: a small route provider interface should expose route calculation, matrix, and waypoint optimization.
+- **Amazon Location Service** is the preferred backend for route calculation, distance/time, Route Matrix comparison across shelters/centres/volunteers, and multi-stop optimization where supported.
+- Use geohash multi-cell queries plus Haversine filtering for nearby lookup and as the estimate fallback. Do not run full DynamoDB table scans.
+- Route optimization must account for delivery urgency, distance/travel cost, volunteer/vehicle capacity, pickup feasibility, active workload, and current route feasibility.
+- If Amazon Location setup exceeds the hackathon timebox, retain a provider fallback (for example an existing routing implementation) and label it clearly as an estimate. The allocation transaction must remain provider-independent.
+
+### Critical Transaction and Identity Rules
+
+- Inventory stock and reservations must use DynamoDB `TransactWriteItems` with conditional expressions. Matching recommendations are suggestions only and must revalidate through the final atomic reservation transaction.
+- `available >= :quantity` and reservation uniqueness/idempotency checks prevent overselling and double claims. All retryable reservation operations accept an idempotency key and replay the same result.
+- Keep inventory states distinct: `available`, `reserved`, `pickedUp`, and `delivered`.
+- Preserve `totalReceived = available + reserved + pickedUp + delivered`.
+- Cancelled shelter demand releases only `reserved`/unpicked quantities. Never automatically return `pickedUp` goods to `available`; picked-up goods require an explicit admin reallocation workflow.
+- EventBridge Scheduler + Lambda is the stock-release mechanism. TTL may clean old records only.
+- Trust only verified Cognito/JWT claims for user identity and role. Never use request-body `userId` or `role` for authorization.
+- Use least-privilege IAM and preserve the audit history and manual override trail.
+- Preserve concurrency and race-condition tests, including simultaneous claims, pickup-versus-expiry, idempotency replay, and shelter reduction after pickup.
+
+---
+
 ## 3. Phase-Wise Build Plan
 
 ### Phase 0: Foundation, Contracts & Cloud Setup (Hours 0–6)
@@ -56,9 +99,9 @@ Spend the first **30 minutes** agreeing on these 6 items so nobody gets blocked 
 | Track | Tasks | Deliverable |
 | :--- | :--- | :--- |
 | **Track A** | • Scaffold Vite + React + TypeScript + Tailwind + React Router.<br>• Create shared `apiClient` (base URL, Bearer token header, normalized error parser) and TypeScript types (`Role`, `ItemType`, `Donation`, `Request`, `Bundle`, `Reservation`).<br>• Build app shell + navigation stubs for `/login`, `/donor`, `/centre`, `/shelter`, `/volunteer`, `/admin`. | Running React shell with typed API client |
-| **Track B** | • Scaffold stateless Node.js + Express + TypeScript modular monolith (`app.ts` for shared app, `server.ts` for local dev, `lambda.ts` exporting `handler = serverlessHttp(app)` for AWS Lambda).<br>• Ensure zero in-memory state across requests (no local file uploads, no in-memory session/rate-limit stores that break across Lambda invocations).<br>• Implement input validation helper (e.g., Zod), standard error handler (`400/401/403/404/409/422`), and Auth + RBAC middleware for all 5 roles. | Stateless Express + Lambda handler with `/api/v1/health` and RBAC guard |
+| **Track B** | • Scaffold stateless Node.js + Express + TypeScript modular monolith (`app.ts` for shared app, `server.ts` for local dev, `lambda.ts` exporting `handler = serverlessHttp(app)` for AWS Lambda).<br>• Ensure zero in-memory state across requests (no local file uploads, no in-memory session/rate-limit stores that break across Lambda invocations).<br>• Implement input validation helper (e.g., Zod), standard error handler (`400/401/403/404/409/422`), and Cognito/JWT auth plus RBAC middleware for all 5 roles. | Stateless Express + Lambda handler with `/api/v1/health` and RBAC guard |
 | **Track C** | • Define API contract doc / OpenAPI or `docs/API_CONTRACTS.md` with Track B for matching, routes, and geospatial endpoints.<br>• Implement and unit-test geohash encoder, neighbor-cell expansion, and Haversine distance utility. | Locked API contracts + tested geo helper |
-| **Track D** | • Initialize **AWS SAM (`template.yaml`)** or **Serverless Framework (`serverless.yml`)** defining:<br>  - `BlanketRun` DynamoDB table (`PK`, `SK`, `GSI1`, `GSI2`, `GSI3`)<br>  - Private S3 bucket with narrow CORS for `FRONTEND_ORIGIN`<br>  - `ApiFunction` Lambda + API Gateway HTTP API (`ANY /api/v1/{proxy+}`)<br>  - Least-privilege IAM execution role for Lambda → DynamoDB & S3.<br>• Deploy initial dev stack (or `sam local`) + create `.env.example`. | Live dev Lambda API Gateway URL, DynamoDB table, private S3 bucket, `.env.example` |
+| **Track D** | • Initialize **AWS SAM (`template.yaml`)** or **Serverless Framework (`serverless.yml`)** defining:<br>  - `BlanketRun` DynamoDB table (`PK`, `SK`, `GSI1`, `GSI2`, `GSI3`)<br>  - Cognito user pool/roles or hosted UI configuration and least-privilege JWT authorizer settings<br>  - Private S3 bucket with narrow CORS for `FRONTEND_ORIGIN`<br>  - `ApiFunction` Lambda + API Gateway HTTP API (`ANY /api/v1/{proxy+}`) and WebSocket routes<br>  - Least-privilege IAM execution role for Lambda → DynamoDB, S3, Location, Scheduler, SQS/SNS, and WebSocket management where required<br>• Deploy initial dev stack (or `sam local`) and prepare Amplify Hosting configuration; create `.env.example`. | Live dev Lambda API Gateway URL, Cognito setup, DynamoDB table, private S3 bucket, `.env.example` |
 
 **Phase 0 Exit Gate:**
 - [ ] `BlanketRun` table + 3 GSIs exist and are reachable from both local `server.ts` and deployed `ApiFunction` Lambda.
@@ -108,7 +151,7 @@ Spend the first **30 minutes** agreeing on these 6 items so nobody gets blocked 
 | :--- | :--- | :--- |
 | **Track A** | • **Admin Command Map (`/admin/map`):** Leaflet + OpenStreetMap.<br>  - Top KPI bar: available, reserved, in-transit, delivered, open requests, available volunteers.<br>  - Left panel: layer toggles & filters (centres, shelters, volunteers, deliveries, item type, urgency).<br>  - Right action drawer: click any marker → inspect stock/request → run "Get Recommendations" → Approve / Override assignment → Mark Emergency.<br>  - Render active route polylines on map. | Track B admin & dispatch APIs + Track C matching/routes |
 | **Track B** | • **Dispatch & Overrides:** `POST /dispatch/assign`, `POST /dispatch/reassign`, `POST /admin/emergency`, `GET /admin/map-data` (filtering sensitive volunteer/beneficiary details).<br>• **Changing Requirements Flow:** Enhance `PATCH /requests/:id` so reducing/cancelling a request recalculates outstanding demand, releases **unpicked** reservations atomically, keeps **picked-up** goods in volunteer custody, and flags them for admin reallocation.<br>• Audit log records for every manual override & inventory adjustment. | Phase 2 reservations & deliveries |
-| **Track C** | • **Route Optimization (`POST /routes/optimize`):** Call OSRM (with graceful Haversine fallback labeled as an estimate if OSRM is unreachable) + nearest-neighbour multi-stop ordering (2-opt if time permits).<br>• **Split Allocation:** Allow matching engine to split a large shelter request across 2+ centres (e.g., Centre A: 20, Centre B: 15) and re-score mid-flight reallocation for picked-up goods. | Phase 2 matching v1 |
+| **Track C** | • **P0/P1 Route Optimization (`POST /routes/optimize`):** Add a replaceable route provider interface. Use Amazon Location Service for route calculation/distance/time, Route Matrix comparison, and waypoint optimization where supported; use the existing routing implementation or geohash/Haversine fallback if Location setup is too slow. Render provider attribution and label estimates when geometry is unavailable.<br>• **P1 Split Allocation:** Allow matching engine to split a large shelter request across 2+ centres (e.g., Centre A: 20, Centre B: 15) and re-score mid-flight reallocation for picked-up goods. | Phase 2 matching v1 |
 | **Track D** | • **Automated Concurrency & Integration Tests:**<br>  - Simultaneous claims race test (`sum(claimed) <= initial available`)<br>  - Pickup vs expiry race test<br>  - Idempotency key replay test<br>  - Shelter reduction after pickup test<br>  - RBAC negative tests (donor calling verify, volunteer calling admin assign). | Phase 2 & 3 backend endpoints |
 
 **Phase 3 Exit Gate:**
@@ -123,15 +166,17 @@ Spend the first **30 minutes** agreeing on these 6 items so nobody gets blocked 
 
 | Track | Tasks | Depends On |
 | :--- | :--- | :--- |
-| **Track A** | • Integrate `realtimeClient` (API Gateway WebSocket client or `socketClient`) with automatic reconnect + REST state re-fetch on reconnect.<br>• Wire live updates (`inventory.updated`, `request.created`, `request.updated`, `delivery.assigned`, `delivery.status`, `emergency.created`) into Admin Map, Centre, Shelter, and Volunteer views.<br>• Build `/admin/analytics` and shortage/delay alert banner. | Track D Realtime + Track B analytics |
-| **Track B** | • **`analytics` module (`GET /admin/analytics`):** Total received, stock state breakdown, open vs fulfilled requests, median request-to-allocation time, median pickup-to-delivery time, completion rate, unfulfilled demand by item type.<br>• Ensure every state-changing service calls `realtime.emit(...)` **only after** DynamoDB commit succeeds (never before). | Phase 3 workflows |
-| **Track C** | • **Rule-Based Demand Intelligence:** Compute `estimatedDaysRemaining = currentUsableInventory / max(averageDailyConsumption, epsilon)` + urgency bands (`CRITICAL`, `HIGH`, `NORMAL`) factoring in incoming confirmed deliveries.<br>• *(Optional)* Only if all core features are stable: Python/FastAPI or Python Lambda illustrative forecast endpoint clearly labeled as heuristic/estimate. | Track B inventory & history |
-| **Track D** | • **`realtime` module (Serverless WebSocket Lambdas OR Socket.IO):**<br>  - *Lambda WebSocket path:* Implement `$connect` (verify JWT/Cognito token, store `CONNECTION#<connId>` with room keys in DynamoDB), `$disconnect` (delete connection), and `realtime.emit(...)` using `ApiGatewayManagementApiClient` (`PostToConnection`, cleaning up `410 Gone` stale connections).<br>  - *Hybrid Socket.IO path:* Authenticated socket handshake + server-authorized room joins.<br>  - In both modes: authorize rooms (`admins`, `centre:<centreId>`, `shelter:<shelterId>`, `volunteer:<volunteerId>`) server-side, never broadcast exact volunteer coords to non-dispatchers, and include `eventId` + `timestamp/version`. | Phase 0 Auth & Infra |
+| **Track A** | • Integrate `realtimeClient` (API Gateway WebSocket client) with automatic reconnect + REST state re-fetch on reconnect.<br>• Wire live updates (`inventory.updated`, `request.created`, `request.updated`, `delivery.assigned`, `delivery.status`, `emergency.created`) into Admin Map, Centre, Shelter, and Volunteer views.<br>• Build `/admin/analytics` and shortage/delay alert banner.<br>• **P1 Multilingual UI:** Add `i18next` + `react-i18next`, English and Hindi locale JSON, and a persisted language selector across every role view. Translate navigation, buttons, forms, status labels, validation/HTTP errors, and essential user-facing content.<br>• **P1 Heatmap:** Add separate supply and demand Leaflet/MapLibre heatmap layers to the Admin Map with a supply/demand switch. Render only aggregated, anonymized geohash buckets. | Track D Realtime + Track B analytics/heatmap |
+| **Track B** | • **`analytics` module (`GET /admin/analytics`):** Total received, stock state breakdown, open vs fulfilled requests, median request-to-allocation time, median pickup-to-delivery time, completion rate, unfulfilled demand by item type.<br>• Ensure every state-changing service calls `realtime.emit(...)` **only after** DynamoDB commit succeeds (never before).<br>• **P1 Heatmap API:** Maintain lightweight supply/demand aggregate items keyed by geohash and region, or query existing location indexes. Expose separate admin-only supply/demand payloads; no donor PII or full-location scan. Update aggregates only after committed inventory/request changes. | Phase 3 workflows |
+| **Track C** | • **Rule-Based Demand Intelligence:** Compute `estimatedDaysRemaining = currentUsableInventory / max(averageDailyConsumption, epsilon)` + urgency bands (`CRITICAL`, `HIGH`, `NORMAL`) factoring in incoming confirmed deliveries.<br>• **P1 Heatmap aggregation:** Use geohash buckets and location-based grouping for supply concentration and open-demand concentration; never scan the full table.<br>• **P1 Basic workload balancing:** Consider active assignments and volunteer capacity in matching, with deterministic and transparent tie-break rules. | Track B inventory & history |
+| **Track D** | • **`realtime` module (API Gateway WebSocket):** Implement `$connect` (verify Cognito/JWT, store `CONNECTION#<connId>` with room keys in DynamoDB), `$disconnect`, and `realtime.emit(...)` using `ApiGatewayManagementApiClient` (`PostToConnection`, cleaning up `410 Gone` stale connections).<br>• Authorize rooms (`admins`, `centre:<centreId>`, `shelter:<shelterId>`, `volunteer:<volunteerId>`) server-side, never broadcast exact volunteer coords to non-dispatchers, and include `eventId` + `timestamp/version`.<br>• Use DynamoDB Streams + EventBridge to trigger useful heatmap/notification refresh work; keep processing idempotent and off the P0 request path. | Phase 0 Auth & Infra |
 
 **Phase 4 Exit Gate:**
 - [ ] Open Admin Map + Volunteer + Shelter in 3 separate browser tabs: actions in one tab update the other two live within <1s.
 - [ ] Disconnecting and reconnecting a client socket re-syncs authoritative state from REST.
 - [ ] Analytics page matches actual DB totals (`reserved` is never counted as `delivered`).
+- [ ] P1 multilingual acceptance: English and Hindi locale files load in every role view; navigation, buttons, forms, status labels, and an API validation/error response are translated; language selection persists across refresh and role navigation.
+- [ ] P1 heatmap acceptance: supply and demand render as two separate switchable layers with geohash-aggregated data; relevant inventory/request events refresh the relevant layer; no individual donor or exact volunteer location is exposed. Data is returned only to authorized admins.
 
 ---
 
@@ -140,10 +185,10 @@ Spend the first **30 minutes** agreeing on these 6 items so nobody gets blocked 
 
 | Track | Tasks |
 | :--- | :--- |
-| **Track A** | • Switch frontend `VITE_API_BASE_URL` and WebSocket/Socket URL to deployed API Gateway / backend endpoints.<br>• Verify CORS, S3 image uploads, Leaflet tile loading, and mobile/tablet responsiveness (especially Volunteer QR scan view). |
+| **Track A** | • Deploy the frontend through AWS Amplify Hosting and switch `VITE_API_BASE_URL` and WebSocket URL to deployed API Gateway endpoints.<br>• Verify Cognito redirects, CORS, S3 image uploads, Leaflet/MapLibre tile loading, multilingual switching, heatmap permissions/layers, and mobile/tablet responsiveness (especially Volunteer QR scan view). |
 | **Track B** | • Add structured JSON logging with Lambda `awsRequestId` / request IDs, health check verification, and API Gateway throttling / DynamoDB-backed rate limiting (never in-memory rate limits on Lambda).<br>• Optimize Lambda bundle size (`esbuild` / tree-shaking) to keep cold starts low; verify all IAM policies are least-privilege and no secrets exist in Git or frontend bundles. |
-| **Track C** | • Stress-test matching + OSRM fallback under realistic demo coordinates within Lambda timeout budgets (keep OSRM timeout <3s with Haversine fallback).<br>• Tune scoring weights so the demo scenario produces clean, intuitive top recommendations. |
-| **Track D** | • **Deploy:** Frontend (Vercel or S3+CloudFront), Backend REST API (`ApiFunction` Lambda behind API Gateway HTTP API), `ExpiryFunction` Lambda (EventBridge Scheduler), and Realtime (`WebSocket` API Gateway Lambdas or Socket.IO host).<br>• Configure Lambda memory/timeouts (e.g., 512MB / 15s for API, 256MB / 30s for Expiry) and CloudWatch alarms/log retention.<br>• **Demo Seed Script:** Create a one-command reset + seed script specifically prepped for the 5-scene demo script.<br>• Run full E2E test suite against the deployed environment. |
+| **Track C** | • Stress-test matching + Amazon Location/route-provider fallback under realistic demo coordinates within Lambda timeout budgets (keep route calls time-bounded with Haversine fallback).<br>• Tune scoring weights so the demo scenario produces clean, intuitive top recommendations. |
+| **Track D** | • **Deploy:** Frontend through AWS Amplify Hosting, Backend REST API (`ApiFunction` Lambda behind API Gateway HTTP API), WebSocket API/Lambdas, `ExpiryFunction` Lambda (EventBridge Scheduler), and required S3/DynamoDB/Cognito resources via SAM or the existing framework.<br>• Configure Lambda memory/timeouts (e.g., 512MB / 15s for API, 256MB / 30s for Expiry), least-privilege IAM, SQS dead-letter queues where used, SNS only for useful alerts, and CloudWatch logs/alarms/retention.<br>• **Demo Seed Script:** Create a one-command reset + seed script specifically prepped for the 5-scene demo script.<br>• Run full E2E test suite against the deployed environment. |
 
 **Phase 5 Exit Gate:**
 - [ ] Complete 10-step E2E scenario passes on the **deployed** environment.
@@ -156,6 +201,9 @@ Spend the first **30 minutes** agreeing on these 6 items so nobody gets blocked 
 
 - **All Tracks:**
   - Freeze new features at **Hour 64**—only bug fixes, UI clarity, and demo reliability from here on.
+  - P2 enhancements are not implemented unless P0 and P1 exit gates are already stable:
+    - **Optional SageMaker:** use Amazon SageMaker AI only if sufficient historical consumption/inventory/request data is available; predict shelter demand and improve urgency/replenishment recommendations. Keep rule-based estimates as the mandatory fallback and ensure the demo works when SageMaker is unavailable. Do not spend core time training or tuning a complex model.
+    - **Optional advanced volunteer intelligence:** add workload, capacity, distance, active assignment, and available reliability/fair-distribution signals to a transparent rule-based ranking. No complex ML or opaque scoring.
   - Ensure conflict/error states (like the two-volunteer race condition) render crisp, judge-readable alerts rather than raw stack traces.
   - Verify privacy rules: no beneficiary names or raw volunteer home/exact coords on public views.
   - Run through the **5-Scene Winning Demo Script** (`IMPLEMENTATION.md` §22) at least 3 times with role tabs pre-logged-in:
@@ -175,7 +223,7 @@ Spend the first **30 minutes** agreeing on these 6 items so nobody gets blocked 
 | **Track D → Track B & C** | DynamoDB `BlanketRun` table + `GSI1/2/3` | Track B/C use local DynamoDB or JSON repository interface behind service layer until AWS table is live |
 | **Track B → Track A** | `/api/v1` JSON schemas & error codes | Track A builds UI against typed mock service adapters matching Phase 0 contracts, then flips `USE_MOCK=false` |
 | **Track D → Track A** | Presigned S3 upload + QR token format | Track A builds upload & QR components using a mock URL/token string first |
-| **Track C → Track A & B** | `POST /matching/recommend` & `POST /routes/optimize` response DTOs | Return deterministic top-2 mocked candidates until scoring + OSRM are wired |
+| **Track C → Track A & B** | `POST /matching/recommend` & `POST /routes/optimize` response DTOs | Return deterministic top-2 mocked candidates until scoring + Amazon Location (or fallback routing) are wired |
 
 ---
 
@@ -192,9 +240,11 @@ Spend the first **30 minutes** agreeing on these 6 items so nobody gets blocked 
 If time gets tight, **cut from the bottom up**—never cut correctness:
 
 1. **Cut First (Optional / Nice-to-Have):**
-   - Python/FastAPI ML forecasting service (keep the 3-line rule-based `estimatedDaysRemaining` formula instead).
-   - 2-opt route refinement (keep nearest-neighbour + OSRM/Haversine fallback).
-   - SNS/FCM push/SMS notifications (in-app WebSocket/Socket.IO alerts cover the demo completely).
+   - SageMaker demand prediction (keep the mandatory rule-based `estimatedDaysRemaining` formula).
+   - Advanced multi-stop optimization, reliability scoring, dynamic translation, and complex ML.
+   - Advanced 2-opt/waypoint refinement (keep nearest-neighbour + Amazon Location or geohash/Haversine fallback).
+   - SNS/FCM-style push/SMS notifications (in-app API Gateway WebSocket alerts cover the demo completely).
+   - P1 heatmap or multilingual polish if P0 acceptance gates are at risk; never cut their P0 core role workflows or transaction correctness.
    - Split multi-centre allocation (only build if single-centre matching is already solid).
 2. **Simplify if Needed (Keep Behavior):**
    - **Cognito → Verified JWT:** If Cognito setup stalls >1 hour, use standard signed JWT auth with bcrypt + RBAC middleware inside your Lambda authorizer/middleware.
@@ -210,12 +260,27 @@ If time gets tight, **cut from the bottom up**—never cut correctness:
 
 ## 7. Final Definition of Done Checklist
 
-- [ ] All 5 user roles (`Donor`, `Centre Operator`, `Shelter Operator`, `Volunteer`, `Admin`) complete their core workflows.
-- [ ] Donation verification updates inventory atomically and creates a QR bundle.
-- [ ] Shelters can create, update, and cancel requests.
-- [ ] Concurrent reservation claims cannot oversell stock (`409` returned cleanly).
-- [ ] Expired reservations release stock at most once.
-- [ ] Pickup (`pickedUp`) and delivery (`delivered`) are separate verified transitions.
-- [ ] Admin map displays live operational entities and route/match recommendations.
-- [ ] Admin can approve or override recommendations with an audit trail.
-- [ ] Complete 5-scene donor-to-shelter scenario works on the deployed URL with seeded demo data.
+- [ ] **P0:** All 5 user roles (`Donor`, `Centre Operator`, `Shelter Operator`, `Volunteer`, `Admin`) complete their core workflows.
+- [ ] **P0:** Donation verification updates inventory atomically and creates a QR bundle.
+- [ ] **P0:** Shelters can create, update, and cancel requests.
+- [ ] **P0:** Concurrent reservation claims cannot oversell stock (`409` returned cleanly).
+- [ ] **P0:** Expired reservations release stock at most once.
+- [ ] **P0:** Pickup (`pickedUp`) and delivery (`delivered`) are separate verified transitions.
+- [ ] **P0:** Admin map displays live operational entities, basic routes, and match recommendations.
+- [ ] **P0:** Admin can approve or override recommendations with an audit trail.
+- [ ] **P0:** Complete 5-scene donor-to-shelter scenario works on the deployed URL with seeded demo data.
+- [ ] **P1 (if MVP is stable):** English/Hindi multilingual UI passes the role-wide acceptance criteria.
+- [ ] **P1 (if MVP is stable):** Separate aggregated supply/demand heatmap layers work for authorized admins.
+- [ ] **P1 (if MVP is stable):** Amazon Location route and matrix integration is available or a clearly labeled fallback route estimate is used.
+- [ ] **P1 (if MVP is stable):** Basic workload balancing does not overload already-assigned volunteers.
+- [ ] **P2:** Optional enhancements are explicitly timeboxed and have no effect on P0 correctness or demo fallback behavior.
+
+## 8. Architectural Decisions Still Requiring Team Approval
+
+- Confirm Cognito roles/groups and whether Cognito Hosted UI or the Cognito SDK is the preferred sign-in flow.
+- Confirm AWS region and whether AWS Amplify Hosting is available and ready for the demo before the team depends on it.
+- Confirm whether AWS SAM or Serverless Framework is the deployment framework of record.
+- Confirm Amazon Location Service region availability, map/route pricing or account limits, and whether API keys/credentials can be provisioned in time.
+- Confirm whether route matrix and waypoint optimization will be exercised in the demo or whether basic route calculation plus the existing fallback is sufficient.
+- Confirm the single-table geohash keys and the lightweight DynamoDB aggregation records used for the heatmap.
+- Confirm that API Gateway WebSocket remains the realtime transport and that no persistent Socket.IO host is needed.
