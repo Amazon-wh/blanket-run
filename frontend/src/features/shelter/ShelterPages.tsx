@@ -185,6 +185,16 @@ export function ShelterOverviewPage() {
           )}
         </div>
       )}
+      {useMock && (
+        <label className="inline-flex items-center gap-2 text-sm">
+          Demo shelter
+          <select value={selectedShelter} onChange={(event) => selectShelter(event.target.value)}
+            className="rounded-lg border border-slate-300 bg-white px-2 py-1.5">
+            <option value="S101">Gandhi Maidan Shelter</option>
+            <option value="S102">Rajendra Nagar Shelter</option>
+          </select>
+        </label>
+      )}
       <ShelterReceipts key={receiptRefresh} demo={useMock} actorId={user?.userId ?? ''}
         shelterId={selectedShelter} onConfirmed={loadRequests} />
 
@@ -321,6 +331,8 @@ export function ShelterOverviewPage() {
                     <div className="mt-2 flex flex-wrap gap-4 text-xs text-slate-600">
                       <span>Allocated: {req.allocatedQuantity}</span>
                       <span>Delivered: {req.deliveredQuantity}</span>
+                      {req.allocatedQuantity > 0 && (req.status === 'CANCELLED' || req.allocatedQuantity + req.deliveredQuantity > req.quantity) &&
+                        <span className="font-medium text-amber-800">Dispatch reallocation pending</span>}
                       <span className="font-semibold text-slate-900">
                         Outstanding: {outstanding}
                       </span>

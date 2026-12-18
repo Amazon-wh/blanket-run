@@ -58,8 +58,9 @@ Public liveness check for local dev, API Gateway + Lambda, and frontend connecti
 - **Response `200`:**
 ```json
 {
-  "status": "ok",
-  "service": "blanket-run-api",
+  "success": true,
+  "status": "healthy",
+  "service": "blanket-run-backend",
   "timestamp": "2026-12-17T14:00:00.000Z"
 }
 ```
@@ -214,7 +215,7 @@ Public liveness check for local dev, API Gateway + Lambda, and frontend connecti
 
 - `GET /shelters/:id/requests` lists all requests for the owning operator or an administrator, including fully allocated and fulfilled requests.
 - `GET /requests/:id` returns an individual request with the same ownership rules.
-- `PATCH /requests/:id` and `POST /requests/:id/cancel` reject changes that would invalidate committed allocations or quantities already received. Dynamic reallocation is scheduled for Phase 3.
+- `PATCH /requests/:id` and `POST /requests/:id/cancel` atomically release whole unpicked bundles when demand falls. Picked-up units stay in volunteer custody and appear in dispatch as requiring reallocation. Quantity reductions below confirmed receipts return `409 STATE_CONFLICT`.
 
 ---
 
@@ -336,62 +337,41 @@ The receipt list shows pending reports for shelters owned by the authenticated o
   "generatedAt": "2026-12-17T14:05:00.000Z"
 }
 ```
-Phase 2 rankings use one centre per recommendation and may propose fewer units than requested. Each allocation can include a whole `bundleId`. `itemType` is optional and defaults to the first line with outstanding demand. `maxRadiusKm` defaults to 25 and can be reduced. `allowSplitAllocation` accepts `false`. `routeEstimate.source` is `HAVERSINE`, with duration estimated at 25 km/h. The reservation transaction revalidates eligibility and all affected quantities.
+Single-centre recommendations may propose fewer units than requested. For `allowSplitAllocation: true`, a separate `splitRecommendation` can hold up to five distinct centre and volunteer legs. Each leg can include a whole `bundleId`. `itemType` defaults to the first line with outstanding demand. `maxRadiusKm` defaults to 25 and can be reduced. `routeEstimate.source` is `HAVERSINE`, with duration estimated at 25 km/h. Assignment revalidates eligibility and all affected quantities.
 
-### `POST /routes/optimize` *(Track C)*
-- **Access:** `VOLUNTEER` | `ADMIN`
-- **Request:**
-```json
-{
-  "origin": { "latitude": 25.6039, "longitude": 85.1372 },
-  "stops": [
-    { "stopId": "S101", "label": "Gandhi Maidan Shelter", "location": { "latitude": 25.6155, "longitude": 85.1415 } },
-    { "stopId": "S102", "label": "Kankarbagh Night Shelter", "location": { "latitude": 25.5861, "longitude": 85.1583 } }
-  ],
-  "roundTrip": false
-}
-```
-- **Response `200`:**
-```json
-{
-  "orderedStops": [
-    {
-      "sequence": 1,
-      "stopId": "S101",
-      "label": "Gandhi Maidan Shelter",
-      "location": { "latitude": 25.6155, "longitude": 85.1415 },
-      "legDistanceKm": 1.4,
-      "legDurationMinutes": 4
-    },
-    {
-      "sequence": 2,
-      "stopId": "S102",
-      "label": "Kankarbagh Night Shelter",
-      "location": { "latitude": 25.5861, "longitude": 85.1583 },
-      "legDistanceKm": 3.8,
-      "legDurationMinutes": 11
-    }
-  ],
-  "totalDistanceKm": 5.2,
-  "totalDurationMinutes": 15,
-  "source": "OSRM",
-  "geometry": null
-}
-```
-- **Fallback rule:** If `OSRM_BASE_URL` times out (>3s) or fails, return nearest-neighbour ordering using Haversine distance with `"source": "HAVERSINE_ESTIMATE"`—never label straight-line estimates as driving distance.
+### `POST /routes/optimize`
 
-### `POST /dispatch/assign` & `POST /dispatch/reassign`
-- **Access:** `ADMIN`
-- **Request:** `{ "requestId": "R501", "centerId": "C101", "volunteerId": "V101", "quantity": 30, "overrideReason"?: string }`
+- **Access** — `VOLUNTEER` or `ADMIN`.
+- **Request** — `origin` with latitude and longitude, one to eight unique `stops` with `stopId`, `label` and `location`, optional `roundTrip`, and optional `preserveOrder` for pickup-before-drop-off sequences. For a one-way optimized route, the last stop is the destination.
+- **Response** — `data` includes ordered stops with per-leg distance and duration, totals, source and geometry. Geometry is a list of `[latitude, longitude]` points. When the route provider is disabled, fails, or exceeds three seconds, the source is `HAVERSINE_ESTIMATE` and geometry is `null`.
+
+### `POST /dispatch/assign`
+
+- **Access** — `ADMIN`. Requires `Idempotency-Key`.
+- **Request** — A single claim with `requestId`, `itemType`, `centerId`, `volunteerId`, `quantity` and optional `bundleId`, or an `assignments` array of such claims. Pass `overrideReason` to record a manual override.
+- **Response** — `201` with the created reservations in `data`. All legs commit together. Use distinct centres and volunteers for one request item.
+
+### `POST /dispatch/reassign`
+
+- **Access** — `ADMIN`. Requires `Idempotency-Key`.
+- **Request** — `deliveryId`, audit `reason`, and either `volunteerId` for an unpicked task or `requestId` to redirect an in-transit load. Redirection requires a flagged delivery, a resolved pending receipt, a different shelter, and enough outstanding demand for the entire remainder.
+- **Response** — The updated delivery. Pre-pickup changes preserve expiry. Redirection preserves the assigned volunteer and all stock counters.
+
+### `GET /dispatch/reallocation/:id`
+
+Admin-only ranked destinations for the delivery's whole remaining load. Pending receipts suppress suggestions until the current shelter confirms them.
 
 ---
 
 ## 9. Admin Operations & Analytics
 
 ### `GET /admin/map-data`
-- **Access:** `ADMIN`
-- **Query Params:** `itemType?`, `urgency?`, `status?`
-- **Response `200`:** `{ "centres": [...], "shelters": [...], "volunteers": [...], "activeDeliveries": [...] }`
+
+Admin-only. Without a query, returns the first page of centres, shelters, volunteers, requests, and active deliveries under `data`, with per-layer `nextCursors`. Pass `layer` and its cursor to page a single collection. Operators' contact information and beneficiary records are excluded.
+
+### `GET /admin/requests/:id/audit`
+
+Admin-only paginated history of dispatch overrides, redirects, demand changes, and emergency priority updates for the request.
 
 ### `GET /admin/analytics`
 - **Access:** `ADMIN`
@@ -399,4 +379,4 @@ Phase 2 rankings use one centre per recommendation and may propose fewer units t
 
 ### `POST /admin/emergency`
 - **Access:** `ADMIN`
-- **Request:** `{ "requestId": "R501", "reason": string }`
+- **Request:** `{ "requestId": "R501", "reason": string }`. Sets the request to critical priority and writes the reason to the audit trail.

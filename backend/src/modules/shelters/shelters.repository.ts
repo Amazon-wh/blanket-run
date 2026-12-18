@@ -27,6 +27,7 @@ function mapShelterRequest(item: Record<string, unknown>): ShelterRequestRecord 
   return {
     requestId: String(item.requestId ?? ''),
     shelterId: String(item.shelterId ?? ''),
+    ...(typeof item.emergencyReason === 'string' ? { emergencyReason: item.emergencyReason } : {}),
     createdBy: String(item.createdBy ?? ''),
     items: (item.items as RequestLineItem[]) ?? [],
     itemTypes: (item.itemTypes as ItemType[]) ?? [],
@@ -56,6 +57,8 @@ export class SheltersRepository {
       {
         ...key,
         entityType: 'SHELTER',
+        GSI1PK: 'SHELTER#ACTIVE',
+        GSI1SK: `SHELTER#${shelter.shelterId}`,
         GSI2PK: `GEO#${shelter.geohash}`,
         GSI2SK: `SHELTER#${shelter.shelterId}`,
         ...shelter,

@@ -163,6 +163,7 @@ Resources:
         Variables:
           DYNAMODB_TABLE: !Ref Table
           UPLOAD_BUCKET: !Ref UploadBucket
+          ROUTE_PROVIDER: amazon
           FRONTEND_ORIGIN: !Ref FrontendOrigin
           COGNITO_USER_POOL_ID: !Ref UserPool
           COGNITO_CLIENT_ID: !Ref UserPoolClient

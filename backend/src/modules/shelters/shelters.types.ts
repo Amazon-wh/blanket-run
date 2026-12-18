@@ -42,6 +42,7 @@ export interface ShelterRequestRecord {
   cancelledAt?: string;
   cancelledBy?: string;
   cancellationReason?: string;
+  emergencyReason?: string;
 }
 
 export interface CreateShelterInput {

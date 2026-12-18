@@ -9,12 +9,15 @@ import { isOpenForAllocation, statusFromRequestTotals } from '../shelters/reques
 import type { ShelterRequestRecord } from '../shelters/shelters.types';
 import type { Delivery, Reservation } from './dispatch.types';
 
-type Transaction = NonNullable<TransactWriteCommandInput['TransactItems']>;
+export type Transaction = NonNullable<TransactWriteCommandInput['TransactItems']>;
 type Update = NonNullable<Transaction[number]['Update']>;
 type Key = { PK: string; SK: string };
 export const EXPIRY_PARTITION = 'RESERVATION#DUE';
 
 export const dispatchKeys = {
+  allocation: (requestId: string, deliveryId: string) => ({
+    PK: KeyBuilder.requestLookup(requestId).PK, SK: `ALLOCATION#${deliveryId}`,
+  }),
   volunteerLock: (id: string) => ({ PK: KeyBuilder.volunteer(id).PK, SK: 'ACTIVE_DELIVERY' }),
   operatorTask: (userId: string, deliveryId: string) => ({ PK: KeyBuilder.user(userId).PK, SK: `RECEIPT#${deliveryId}` }),
   replay: (actorId: string, operation: string, key: string) => ({
@@ -67,6 +70,16 @@ export class DispatchRepository {
     return { Update: { TableName: this.table, Key: key, ...options } };
   }
 
+  delete(key: Key) {
+    return { Delete: { TableName: this.table, Key: key } };
+  }
+
+  audit(requestId: string, actorId: string, action: string, reason: string, now: string, details: object) {
+    return this.put({ PK: KeyBuilder.requestLookup(requestId).PK, SK: `AUDIT#${now}#${randomUUID()}` }, {
+      entityType: 'DISPATCH_AUDIT', actorId, action, reason, createdAt: now, ...details,
+    });
+  }
+
   releaseLock(volunteerId: string, deliveryId: string) {
     return { Delete: {
       TableName: this.table, Key: dispatchKeys.volunteerLock(volunteerId),
@@ -91,6 +104,9 @@ export class DispatchRepository {
   delivery(record: Delivery, prior?: Delivery) {
     return this.put(KeyBuilder.delivery(record.deliveryId), {
       entityType: 'DELIVERY', ...record,
+      ...(['ASSIGNED', 'PICKUP_PENDING', 'IN_TRANSIT'].includes(record.status) && {
+        GSI1PK: 'DELIVERY#ACTIVE', GSI1SK: `${record.createdAt}#${record.deliveryId}`,
+      }),
     }, prior ? 'updatedAt = :previous' : undefined, prior ? { ':previous': prior.updatedAt } : undefined);
   }
 
@@ -99,25 +115,24 @@ export class DispatchRepository {
       if (item.itemType !== itemType) return item;
       const allocatedQuantity = item.allocatedQuantity + allocated;
       const fulfilledQuantity = item.fulfilledQuantity + fulfilled;
-      const outstandingQuantity = item.requestedQuantity - allocatedQuantity - fulfilledQuantity;
-      if (Math.min(allocatedQuantity, fulfilledQuantity, outstandingQuantity) < 0) {
+      if (allocatedQuantity < 0 || fulfilledQuantity < 0 || (allocated > 0 && item.outstandingQuantity < allocated)) {
         throw ApiError.conflict('Request quantities changed. Refresh and try again.', 'STATE_CONFLICT');
       }
-      return { ...item, allocatedQuantity, fulfilledQuantity, outstandingQuantity };
+      return { ...item, allocatedQuantity, fulfilledQuantity,
+        outstandingQuantity: request.status === 'CANCELLED' ? 0 : Math.max(0, item.requestedQuantity - allocatedQuantity - fulfilledQuantity) };
     });
-    const status = statusFromRequestTotals(items, request.status);
+    return this.writeRequest(request, { ...request, items }, now);
+  }
+
+  writeRequest(previous: ShelterRequestRecord, next: ShelterRequestRecord, now: string) {
+    const status = statusFromRequestTotals(next.items, next.status);
     const open = isOpenForAllocation(status);
-    return this.update(KeyBuilder.shelterRequest(request.shelterId, request.requestId), {
-      ConditionExpression: 'updatedAt = :old AND #status = :oldStatus',
-      UpdateExpression: 'SET #items = :items, #status = :status, updatedAt = :now' +
-        (open ? ', GSI1PK = :index, GSI1SK = :sort' : ' REMOVE GSI1PK, GSI1SK'),
-      ExpressionAttributeNames: { '#status': 'status', '#items': 'items' },
-      ExpressionAttributeValues: {
-        ':old': request.updatedAt, ':oldStatus': request.status, ':items': items, ':status': status,
-        ':now': nextTimestamp(request.updatedAt, now),
-        ...(open && { ':index': 'REQUEST#OPEN', ':sort': `${request.urgency}#${request.createdAt}#${request.requestId}` }),
-      },
-    });
+    const record = { ...next, status, itemTypes: next.items.map(({ itemType }) => itemType), updatedAt: nextTimestamp(previous.updatedAt, now) };
+    const key = KeyBuilder.shelterRequest(record.shelterId, record.requestId);
+    return this.put(key, {
+      entityType: 'SHELTER_REQUEST', ...record,
+      ...(open && { GSI1PK: 'REQUEST#OPEN', GSI1SK: `${record.urgency}#${record.createdAt}#${record.requestId}` }),
+    }, 'updatedAt = :previous', { ':previous': previous.updatedAt });
   }
 
   movement(reservation: Reservation, movementType: StockMovementType, quantity: number, actorId: string, reason: string, now: string, delivery?: Delivery) {
@@ -184,6 +199,9 @@ export class DispatchRepository {
   }
 
   transact(items: Transaction) {
+    if (items.length > 100) {
+      throw ApiError.conflict('This change exceeds the atomic write limit. Release some unpicked reservations before retrying.', 'STATE_CONFLICT');
+    }
     return this.db.transactWrite(items);
   }
 }

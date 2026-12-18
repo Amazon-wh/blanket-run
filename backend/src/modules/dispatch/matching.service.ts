@@ -57,7 +57,7 @@ export class MatchingService {
     return mapNearbyBatches(ranked, async (centre) => ({ ...centre, choices: await this.choices(centre.id, line) }));
   }
 
-  async recommend(input: { requestId: string; itemType?: ItemType; maxRadiusKm: number; limit: number }) {
+  async recommend(input: { requestId: string; itemType?: ItemType; maxRadiusKm: number; limit: number; allowSplitAllocation?: boolean }) {
     const request = await this.dispatch.request(input.requestId);
     const line = input.itemType ? request.items.find((item) => item.itemType === input.itemType)
       : request.items.find((item) => item.outstandingQuantity > 0) ?? request.items[0];
@@ -65,7 +65,7 @@ export class MatchingService {
     const response = { requestId: request.requestId, itemType: line.itemType, outstandingQuantity: line.outstandingQuantity, generatedAt: new Date().toISOString() };
     const shelter = await this.repo.get<ShelterProfile>(KeyBuilder.shelter(request.shelterId));
     if (!shelter || shelter.status !== 'ACTIVE' || !isOpenForAllocation(request.status) || line.outstandingQuantity <= 0) {
-      return { ...response, recommendations: [] };
+      return { ...response, recommendations: [], splitRecommendation: [] };
     }
     const centres = await this.candidates(shelter, line, input.maxRadiusKm);
     const groups = await mapNearbyBatches(centres.filter((centre) => centre.choices.length > 0), async (centre) => {
@@ -98,6 +98,9 @@ export class MatchingService {
               centerId: centre.id, centerName: String(centre.row.name), allocatedQuantity: quantity,
               availableAtQueryTime: choice.supply, ...(choice.bundleId && { bundleId: choice.bundleId }),
             }],
+            pickup: { latitude: centre.latitude, longitude: centre.longitude },
+            origin: { latitude: profile.latitude, longitude: profile.longitude },
+            destination: { latitude: shelter.latitude, longitude: shelter.longitude },
             volunteer: { volunteerId: profile.volunteerId, name: profile.name, vehicleType: profile.vehicleType, capacityUnits: profile.carryingCapacity },
             routeEstimate: { distanceKm: Math.round(distanceKm * 10) / 10, durationMinutes: Math.ceil(distanceKm * 2.4), source: 'HAVERSINE' },
           }];
@@ -105,13 +108,42 @@ export class MatchingService {
       });
       return eligible.flat();
     });
-    const recommendations = groups.flat().sort((a, b) => b.score - a.score ||
+    const ranked = groups.flat().sort((a, b) => b.score - a.score ||
       a.routeEstimate.distanceKm - b.routeEstimate.distanceKm ||
       a.allocations[0].centerId.localeCompare(b.allocations[0].centerId) ||
       a.volunteer.volunteerId.localeCompare(b.volunteer.volunteerId) ||
-      (a.allocations[0].bundleId ?? '').localeCompare(b.allocations[0].bundleId ?? ''))
-      .slice(0, input.limit).map((item, index) => ({ rank: index + 1, ...item }));
-    return { ...response, recommendations };
+      (a.allocations[0].bundleId ?? '').localeCompare(b.allocations[0].bundleId ?? ''));
+    const recommendations = ranked.slice(0, input.limit).map((item, index) => ({ rank: index + 1, ...item }));
+    const splitRecommendation: typeof ranked = [];
+    if (input.allowSplitAllocation && !ranked.some(({ allocations }) => allocations[0].allocatedQuantity === line.outstandingQuantity)) {
+      const usedCentres = new Set<string>();
+      const usedVolunteers = new Set<string>();
+      let remaining = line.outstandingQuantity;
+      const candidates = [...ranked].sort((a, b) => b.allocations[0].allocatedQuantity - a.allocations[0].allocatedQuantity || b.score - a.score);
+      for (const candidate of candidates) {
+        const [allocation] = candidate.allocations;
+        const { volunteerId } = candidate.volunteer;
+        if (usedCentres.has(allocation.centerId) || usedVolunteers.has(volunteerId) ||
+          (allocation.bundleId && allocation.allocatedQuantity > remaining)) continue;
+        const allocatedQuantity = Math.min(remaining, allocation.allocatedQuantity);
+        const scoreBreakdown = {
+          ...candidate.scoreBreakdown,
+          stockSuitability: allocatedQuantity / line.outstandingQuantity,
+          volunteerSuitability: allocatedQuantity / candidate.volunteer.capacityUnits,
+        };
+        splitRecommendation.push({ ...candidate, scoreBreakdown,
+          score: 0.35 * scoreBreakdown.deliveryFeasibility + 0.30 * scoreBreakdown.urgency +
+            0.20 * scoreBreakdown.stockSuitability + 0.15 * scoreBreakdown.volunteerSuitability,
+          allocations: [{ ...allocation, allocatedQuantity }],
+        });
+        usedCentres.add(allocation.centerId);
+        usedVolunteers.add(volunteerId);
+        remaining -= allocatedQuantity;
+        if (!remaining || splitRecommendation.length === 5) break;
+      }
+      if (splitRecommendation.length < 2) splitRecommendation.length = 0;
+    }
+    return { ...response, recommendations, splitRecommendation };
   }
 
   async offers(volunteerId: string, limit: number, cursor?: string) {

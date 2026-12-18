@@ -174,6 +174,7 @@ export interface ShelterRequest {
   requestId: string;
   shelterId: string;
   shelterName?: string;
+  emergencyReason?: string;
   items?: Array<{
     itemType: ItemType;
     requestedQuantity: number;
@@ -264,6 +265,7 @@ export interface Delivery {
   deliveredQuantity: number;
   remainingQuantity: number;
   expiresAt: string;
+  reallocationRequired?: boolean;
   pendingReceipt?: { receiptId: string; reportedQuantity: number; reportedAt: string; notes?: string };
   status: DeliveryStatus;
   createdAt: string;
@@ -289,7 +291,7 @@ export interface ReceiptInput {
 }
 
 export interface HealthResponse {
-  status: 'ok' | string;
+  status: string;
   service: string;
   timestamp: string;
 }

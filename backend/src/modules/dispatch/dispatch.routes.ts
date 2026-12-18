@@ -23,10 +23,10 @@ const receiptSchema = z.object({
 }).strict();
 const matchingSchema = z.object({
   requestId: id, itemType: z.enum(ITEM_TYPES).optional(), maxRadiusKm: z.number().positive().max(DEFAULT_RADIUS_KM).default(DEFAULT_RADIUS_KM),
-  limit: z.number().int().min(1).max(20).default(5), allowSplitAllocation: z.literal(false).optional(),
+  limit: z.number().int().min(1).max(20).default(5), allowSplitAllocation: z.boolean().optional(),
 }).strict();
 
-function idempotencyKey(req: Request): string {
+export function idempotencyKey(req: Request): string {
   const key = req.get('Idempotency-Key');
   if (!key || !/^[A-Za-z0-9_-]{1,128}$/.test(key)) throw ApiError.badRequest('A valid Idempotency-Key header is required.');
   return key;

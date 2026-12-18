@@ -296,7 +296,8 @@ export function VolunteerTaskDetailPage() {
           {task.status === 'IN_TRANSIT' && (
             <>
               <p className="text-sm">{task.deliveredQuantity} received · {task.remainingQuantity} in custody</p>
-              {task.pendingReceipt ? <p className="text-sm">Awaiting shelter confirmation for {task.pendingReceipt.reportedQuantity} {task.pendingReceipt.reportedQuantity === 1 ? 'unit' : 'units'}.</p> :
+              {task.reallocationRequired && <p role="status" className="text-sm text-amber-800">Dispatch is arranging a new shelter for the remaining units. Keep them in your custody.</p>}
+              {task.pendingReceipt ? <p className="text-sm">Awaiting shelter confirmation for {task.pendingReceipt.reportedQuantity} {task.pendingReceipt.reportedQuantity === 1 ? 'unit' : 'units'}.</p> : !task.reallocationRequired &&
                 <form onSubmit={report} className="space-y-3">
                   <label className="block text-sm">Units dropped off<input className={input} name="quantity" type="number" min={1}
                     max={task.remainingQuantity} defaultValue={task.remainingQuantity} key={task.remainingQuantity} required /></label>

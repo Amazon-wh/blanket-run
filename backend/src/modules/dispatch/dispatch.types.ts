@@ -40,6 +40,7 @@ export interface Delivery extends Omit<Reservation, 'status'> {
   deliveredQuantity: number;
   remainingQuantity: number;
   pendingReceipt?: Receipt;
+  reallocationRequired?: boolean;
   lastReceipt?: Receipt & { receivedQuantity: number; receivedAt: string; receivedBy: string; receiptNotes?: string };
 }
 

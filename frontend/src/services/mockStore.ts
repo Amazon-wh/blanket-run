@@ -1,3 +1,5 @@
+import type { Assignment, AuditEvent, Destination, MapSnapshot, Recommendation, RoutePreview } from './adminService';
+import type { GeoPoint } from '../types/domain';
 import { ApiClientError } from './apiClient';
 import type {
   AdjustStockPayload,
@@ -30,6 +32,7 @@ interface MockState {
   bundles: Bundle[];
   requests: ShelterRequest[];
   deliveries?: Delivery[];
+  audit?: Record<string, AuditEvent[]>;
   volunteer?: VolunteerProfile;
   claimReplays?: Record<string, { fingerprint: string; result: Reservation }>;
   receiptReplays?: Record<string, { fingerprint: string; result: Delivery }>;
@@ -195,10 +198,10 @@ function createInitialState(): MockState {
         shelterName: 'Gandhi Maidan Shelter',
         itemType: 'BLANKET',
         quantity: 50,
-        allocatedQuantity: 20,
+        allocatedQuantity: 0,
         deliveredQuantity: 0,
         urgency: 'CRITICAL',
-        status: 'PARTIALLY_ALLOCATED',
+        status: 'OPEN',
         notes: 'Cold wave intake spike; 50 adults tonight',
         createdAt: earlier,
         updatedAt: now,
@@ -216,6 +219,11 @@ function createInitialState(): MockState {
         notes: 'Adult medium & large winter jackets needed',
         createdAt: now,
         updatedAt: now,
+      },
+      {
+        requestId: 'R503', shelterId: 'S102', shelterName: 'Rajendra Nagar Shelter', itemType: 'BLANKET',
+        quantity: 40, allocatedQuantity: 0, deliveredQuantity: 0, urgency: 'MEDIUM', status: 'OPEN',
+        createdAt: earlier, updatedAt: now,
       },
     ],
   };
@@ -268,9 +276,11 @@ function demoVolunteer(state: MockState): VolunteerProfile {
 function updateRequestTotals(request: ShelterRequest, allocated: number, delivered: number, now: string) {
   request.allocatedQuantity += allocated;
   request.deliveredQuantity += delivered;
-  request.status = request.deliveredQuantity === request.quantity ? 'FULFILLED'
-    : request.allocatedQuantity + request.deliveredQuantity === request.quantity ? 'FULLY_ALLOCATED'
-    : request.allocatedQuantity + request.deliveredQuantity > 0 ? 'PARTIALLY_ALLOCATED' : 'OPEN';
+  if (request.status !== 'CANCELLED') {
+    const committed = request.allocatedQuantity + request.deliveredQuantity;
+    request.status = request.allocatedQuantity === 0 && request.deliveredQuantity >= request.quantity ? 'FULFILLED'
+      : committed >= request.quantity ? 'FULLY_ALLOCATED' : committed > 0 ? 'PARTIALLY_ALLOCATED' : 'OPEN';
+  }
   request.updatedAt = now;
 }
 
@@ -297,6 +307,44 @@ function moveUnpicked(state: MockState, task: Delivery, status: 'CANCELLED' | 'E
   task.remainingQuantity = 0;
   task.updatedAt = now;
   updateRequestTotals(request, -task.quantity, 0, now);
+}
+
+function writeAudit(state: MockState, requestId: string, action: string, reason: string, quantity?: number) {
+  const records = (state.audit ??= {});
+  (records[requestId] ??= []).unshift({
+    eventId: crypto.randomUUID(), action, reason, actorId: 'Demo operations', createdAt: new Date().toISOString(), quantity,
+  });
+}
+
+function applyDemoDemand(state: MockState, request: ShelterRequest, target: number, cancelling: boolean) {
+  const now = new Date().toISOString();
+  const active = state.deliveries?.filter((task) => task.requestId === request.requestId) ?? [];
+  let excess = cancelling ? request.allocatedQuantity : Math.max(0, request.allocatedQuantity + request.deliveredQuantity - target);
+  for (const task of active.filter(unpicked)) {
+    if (excess <= 0) break;
+    excess -= task.quantity;
+    moveUnpicked(state, task, 'CANCELLED', now);
+  }
+  for (const task of active.filter((delivery) => delivery.status === 'IN_TRANSIT')) {
+    task.reallocationRequired = excess > 0;
+    if (task.reallocationRequired) excess -= task.remainingQuantity;
+  }
+  if (cancelling) request.status = 'CANCELLED';
+  else request.quantity = target;
+  updateRequestTotals(request, 0, 0, now);
+  writeAudit(state, request.requestId, cancelling ? 'CANCELLED_REQUEST' : 'UPDATED_DEMAND', 'Shelter updated demand');
+}
+
+function demoShelter(id: string, name?: string) {
+  return id === 'S101' ? { shelterId: id, name: name ?? 'Gandhi Maidan Shelter', location: { latitude: 25.6198, longitude: 85.1465 } }
+    : { shelterId: id, name: name ?? 'Rajendra Nagar Shelter', location: { latitude: 25.5908, longitude: 85.1615 } };
+}
+
+function distanceKm(a: GeoPoint, b: GeoPoint) {
+  const rad = Math.PI / 180;
+  const halfChord = Math.sin((b.latitude - a.latitude) * rad / 2) ** 2 +
+    Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * Math.sin((b.longitude - a.longitude) * rad / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(halfChord));
 }
 
 function dispatchState(): MockState {
@@ -625,15 +673,10 @@ export const mockStore = {
     }
 
     if (payload.quantity !== undefined) {
-      if (payload.quantity < req.deliveredQuantity + req.allocatedQuantity) {
-        throw new ApiClientError(
-          `Quantity cannot be below allocated and delivered units (${req.deliveredQuantity + req.allocatedQuantity}).`,
-          422,
-          'INVALID_TRANSITION',
-        );
+      if (payload.quantity < req.deliveredQuantity) {
+        throw new ApiClientError('Quantity cannot be below units already received.', 409, 'STATE_CONFLICT');
       }
-      req.quantity = payload.quantity;
-      updateRequestTotals(req, 0, 0, new Date().toISOString());
+      applyDemoDemand(state, req, payload.quantity, false);
     }
     if (payload.urgency !== undefined) req.urgency = payload.urgency;
     if (payload.notes !== undefined) req.notes = payload.notes;
@@ -648,11 +691,10 @@ export const mockStore = {
     if (!req) {
       throw new ApiClientError('Request not found.', 404, 'NOT_FOUND');
     }
-    if (req.allocatedQuantity > 0 || req.status === 'FULFILLED') {
-      throw new ApiClientError('Release allocations before cancelling this request.', 409, 'STATE_CONFLICT');
+    if (req.status === 'FULFILLED' || req.status === 'CANCELLED') {
+      throw new ApiClientError('This request is closed.', 409, 'STATE_CONFLICT');
     }
-    req.status = 'CANCELLED';
-    req.updatedAt = new Date().toISOString();
+    applyDemoDemand(state, req, req.quantity, true);
     writeState(state);
     return req;
   },
@@ -791,7 +833,7 @@ export const mockStore = {
       throw new ApiClientError('Enter a quantity within the remaining pickup.', 422, 'VALIDATION_ERROR');
     }
     if (!shelterId) {
-      if (task.pendingReceipt || quantity === 0) throw new ApiClientError('A positive drop-off without a pending receipt is required.', 409, 'STATE_CONFLICT');
+      if (task.reallocationRequired || task.pendingReceipt || quantity === 0) throw new ApiClientError('A positive drop-off without a pending receipt is required.', 409, 'STATE_CONFLICT');
       task.pendingReceipt = { receiptId: randomId('RC'), reportedAt: now, reportedQuantity: quantity, notes: input.notes };
     } else {
       const pending = task.pendingReceipt;
@@ -817,6 +859,121 @@ export const mockStore = {
     (state.receiptReplays ??= {})[replayKey] = { fingerprint, result: { ...task } };
     writeState(state);
     return task;
+  },
+
+
+  adminSnapshot(): MapSnapshot {
+    const state = dispatchState();
+    const volunteer = demoVolunteer(state);
+    const shelters = Array.from(new Map(state.requests.map((request) => [
+      request.shelterId, demoShelter(request.shelterId, request.shelterName),
+    ])).values());
+    const active = (state.deliveries ?? []).filter((task) => unpicked(task) || task.status === 'IN_TRANSIT');
+    return {
+      centres: state.centres.map((centre) => ({ centerId: centre.centerId, name: centre.name, location: centre.location,
+        inventory: Object.values(centre.inventory ?? {}) })),
+      shelters,
+      volunteers: volunteer.status === 'AVAILABLE' && volunteer.location && !active.some((task) => task.volunteerId === volunteer.volunteerId)
+        ? [{ volunteerId: volunteer.volunteerId, vehicleType: volunteer.vehicleType, location: volunteer.location, carryingCapacity: volunteer.capacityUnits }] : [],
+      requests: state.requests.filter((request) => ['OPEN', 'PARTIALLY_ALLOCATED'].includes(request.status)).map((request) => ({
+        ...request, items: [{
+          itemType: request.itemType, requestedQuantity: request.quantity, allocatedQuantity: request.allocatedQuantity,
+          fulfilledQuantity: request.deliveredQuantity, outstandingQuantity: Math.max(0, request.quantity - request.allocatedQuantity - request.deliveredQuantity),
+        }],
+      })),
+      activeDeliveries: active.map((task) => ({
+        ...task, hasPendingReceipt: Boolean(task.pendingReceipt), reallocationRequired: Boolean(task.reallocationRequired),
+        urgency: state.requests.find((request) => request.requestId === task.requestId)?.urgency ?? 'MEDIUM',
+        route: [volunteer.location, unpicked(task) ? state.centres.find((centre) => centre.centerId === task.centerId)?.location : undefined,
+          demoShelter(task.shelterId).location].filter((location) => location !== undefined),
+      })),
+    };
+  },
+
+  adminRecommend(requestId: string, itemType: ItemType): Recommendation {
+    const state = dispatchState();
+    const volunteer = demoVolunteer(state);
+    const offers = this.getOffers(volunteer.volunteerId).filter((offer) => offer.requestId === requestId && offer.itemType === itemType);
+    const recommendations = offers.map((offer) => {
+      const pickup = state.centres.find((centre) => centre.centerId === offer.centerId)!.location;
+      const destination = demoShelter(offer.shelterId).location;
+      const origin = volunteer.location!;
+      const distance = distanceKm(origin, pickup) + distanceKm(pickup, destination);
+      const scoreBreakdown = { deliveryFeasibility: Math.max(0, 1 - distance / 50), urgency: 1,
+        stockSuitability: offer.quantity / (this.getRequest(requestId).quantity), volunteerSuitability: offer.quantity / volunteer.capacityUnits };
+      return {
+        origin, pickup, destination, scoreBreakdown,
+        score: 0.35 * scoreBreakdown.deliveryFeasibility + 0.3 * scoreBreakdown.urgency +
+          0.2 * scoreBreakdown.stockSuitability + 0.15 * scoreBreakdown.volunteerSuitability,
+        allocations: [{ centerId: offer.centerId, centerName: offer.centerName, bundleId: offer.bundleId, allocatedQuantity: offer.quantity }],
+        volunteer: { volunteerId: volunteer.volunteerId, name: volunteer.name, vehicleType: volunteer.vehicleType, capacityUnits: volunteer.capacityUnits },
+        routeEstimate: { distanceKm: distance, durationMinutes: distance * 2.4, source: 'HAVERSINE_ESTIMATE' },
+      };
+    }).sort((a, b) => b.score - a.score);
+    return { itemType, recommendations, splitRecommendation: [] };
+  },
+
+  adminAssign(input: Assignment, key: string, reason = 'Approved recommendation'): Reservation {
+    const offer = this.getOffers(input.volunteerId).find((item) => item.requestId === input.requestId &&
+      item.centerId === input.centerId && item.itemType === input.itemType && item.quantity === input.quantity && item.bundleId === input.bundleId);
+    if (!offer) throw new ApiClientError('This demo pickup is unavailable.', 409, 'STATE_CONFLICT');
+    const reservation = this.claimOffer(offer, input.volunteerId, key);
+    const state = readState();
+    writeAudit(state, input.requestId, 'ASSIGNED', reason, input.quantity);
+    writeState(state);
+    return reservation;
+  },
+
+  adminDestinations(deliveryId: string): Destination[] {
+    const state = dispatchState();
+    const task = state.deliveries?.find((delivery) => delivery.deliveryId === deliveryId);
+    const origin = demoVolunteer(state).location;
+    if (!task?.reallocationRequired || task.pendingReceipt || !origin) return [];
+    return this.adminSnapshot().requests.filter((request) => request.shelterId !== task.shelterId &&
+      request.items.some((line) => line.itemType === task.itemType && line.outstandingQuantity >= task.remainingQuantity)).map((request) => {
+      const shelter = demoShelter(request.shelterId);
+      return { ...shelter, shelterName: shelter.name, requestId: request.requestId, urgency: request.urgency,
+        distanceKm: distanceKm(origin, shelter.location) };
+    }).sort((a, b) => a.distanceKm - b.distanceKm);
+  },
+
+  adminReassign(deliveryId: string, target: { requestId: string } | { volunteerId: string }, reason: string) {
+    const state = dispatchState();
+    const task = state.deliveries?.find((delivery) => delivery.deliveryId === deliveryId);
+    if (!task || !('requestId' in target) || !this.adminDestinations(deliveryId).some(({ requestId }) => requestId === target.requestId)) {
+      throw new ApiClientError('No eligible alternative is available.', 409, 'STATE_CONFLICT');
+    }
+    const source = taskParts(state, task).request;
+    const destination = state.requests.find((request) => request.requestId === target.requestId)!;
+    const now = new Date().toISOString();
+    updateRequestTotals(source, -task.remainingQuantity, 0, now);
+    updateRequestTotals(destination, task.remainingQuantity, 0, now);
+    task.requestId = destination.requestId;
+    task.shelterId = destination.shelterId;
+    task.reallocationRequired = false;
+    task.updatedAt = now;
+    writeAudit(state, source.requestId, 'REDIRECTED_OUT', reason, task.remainingQuantity);
+    writeAudit(state, destination.requestId, 'REDIRECTED_IN', reason, task.remainingQuantity);
+    writeState(state);
+  },
+
+  adminEmergency(requestId: string, reason: string) {
+    const state = readState();
+    const request = state.requests.find((item) => item.requestId === requestId);
+    if (!request || request.status === 'CANCELLED' || request.status === 'FULFILLED') throw new ApiClientError('Request is closed.', 409, 'STATE_CONFLICT');
+    request.urgency = 'CRITICAL';
+    request.emergencyReason = reason;
+    writeAudit(state, requestId, 'EMERGENCY', reason);
+    writeState(state);
+  },
+
+  adminAudit(requestId: string) {
+    return readState().audit?.[requestId] ?? [];
+  },
+
+  adminRoute(points: GeoPoint[]): RoutePreview {
+    const totalDistanceKm = points.slice(1).reduce((sum, point, i) => sum + distanceKm(points[i], point), 0);
+    return { totalDistanceKm, totalDurationMinutes: totalDistanceKm * 2.4, source: 'HAVERSINE_ESTIMATE', geometry: null };
   },
 
 };

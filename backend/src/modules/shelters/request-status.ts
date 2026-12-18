@@ -7,7 +7,7 @@ export function isOpenForAllocation(status: RequestStatus) {
 
 export function statusFromRequestTotals(items: RequestLineItem[], prior: RequestStatus): RequestStatus {
   if (prior === 'CANCELLED' || prior === 'ON_HOLD') return prior;
-  if (items.every((item) => item.fulfilledQuantity === item.requestedQuantity)) return 'FULFILLED';
+  if (items.every((item) => item.allocatedQuantity === 0 && item.fulfilledQuantity >= item.requestedQuantity)) return 'FULFILLED';
   if (items.every((item) => item.outstandingQuantity === 0)) return 'FULLY_ALLOCATED';
   if (items.some((item) => item.allocatedQuantity > 0 || item.fulfilledQuantity > 0)) return 'PARTIALLY_ALLOCATED';
   return 'OPEN';

@@ -9,14 +9,14 @@ import type { CentreProfile, CentreStockItem } from '../inventory/inventory.type
 import { isOpenForAllocation } from '../shelters/request-status';
 import type { ShelterProfile, ShelterRequestRecord } from '../shelters/shelters.types';
 import type { VolunteerProfile } from '../volunteers/volunteers.types';
-import { DispatchRepository, dispatchKeys, EXPIRY_PARTITION, isDispatchConflict } from './dispatch.repository';
+import { DispatchRepository, dispatchKeys, EXPIRY_PARTITION, isDispatchConflict, type Transaction } from './dispatch.repository';
 import { DEFAULT_RADIUS_KM, PICKUP_WINDOW_MS, type ClaimInput, type Delivery, type ReceiptInput, type Reservation } from './dispatch.types';
 
-const stateConflict = (message: string) => ApiError.conflict(message, 'STATE_CONFLICT');
+export const stateConflict = (message: string) => ApiError.conflict(message, 'STATE_CONFLICT');
 const noStock = () => ApiError.conflict('The requested stock is no longer available.', 'INSUFFICIENT_INVENTORY');
 const duplicateScan = () => ApiError.conflict('Pickup has already been recorded.', 'ALREADY_SCANNED');
 
-async function retryConflict<T>(operation: () => Promise<T>, message: string): Promise<T> {
+export async function retryConflict<T>(operation: () => Promise<T>, message: string): Promise<T> {
   for (let attempt = 0; ; attempt += 1) {
     try {
       return await operation();
@@ -33,7 +33,7 @@ export class DispatchService {
 
   async request(requestId: string) {
     const pointer = await this.repo.get<{ shelterId: string }>(KeyBuilder.requestLookup(requestId));
-    const request = pointer && await this.repo.get<ShelterRequestRecord>(KeyBuilder.shelterRequest(pointer.shelterId, requestId));
+    const request = pointer && await this.repo.entity<ShelterRequestRecord>(KeyBuilder.shelterRequest(pointer.shelterId, requestId));
     if (!request) throw ApiError.notFound('Shelter request not found.');
     return request;
   }
@@ -50,7 +50,7 @@ export class DispatchService {
     return item;
   }
 
-  private async replay<T>(key: ReturnType<typeof dispatchKeys.replay>, fingerprint: string): Promise<T | undefined> {
+  async replay<T>(key: ReturnType<typeof dispatchKeys.replay>, fingerprint: string): Promise<T | undefined> {
     const previous = await this.repo.get<{ fingerprint: string; result: T }>(key);
     if (previous && previous.fingerprint !== fingerprint) {
       throw stateConflict('This idempotency key was already used for different input.');
@@ -80,89 +80,95 @@ export class DispatchService {
     for (let attempt = 0; ; attempt += 1) {
       const replay = await this.replay<Reservation>(key, fingerprint);
       if (replay) return replay;
-      const [request, centre, volunteer, stock, existingLock, bundle] = await Promise.all([
-        this.request(input.requestId),
-        this.repo.get<CentreProfile>(KeyBuilder.centre(input.centerId)),
-        this.repo.get<VolunteerProfile>(KeyBuilder.volunteer(volunteerId)),
-        this.repo.get<CentreStockItem>(KeyBuilder.centreStock(input.centerId, input.itemType)),
-        this.repo.get(dispatchKeys.volunteerLock(volunteerId)),
-        input.bundleId ? this.repo.get<BundleRecord>(KeyBuilder.bundle(input.bundleId)) : null,
-      ]);
-      const concurrentReplay = await this.replay<Reservation>(key, fingerprint);
-      if (concurrentReplay) return concurrentReplay;
-      const packed = stock?.bundledQuantity ?? 0;
-      if (!stock || stock.available < input.quantity || (!input.bundleId && stock.available - packed < input.quantity)) throw noStock();
-      if (input.bundleId && (!bundle || bundle.status !== 'AVAILABLE' || bundle.centerId !== input.centerId ||
-        bundle.itemType !== input.itemType || bundle.quantity !== input.quantity || packed < input.quantity)) throw noStock();
-
-      const shelter = await this.repo.get<ShelterProfile>(KeyBuilder.shelter(request.shelterId));
-      const line = request.items.find((item) => item.itemType === input.itemType);
-      if (!shelter || shelter.status !== 'ACTIVE' || !line || !isOpenForAllocation(request.status) || line.outstandingQuantity < input.quantity) {
-        throw stateConflict('The shelter request no longer needs this quantity.');
-      }
-      if (!centre || centre.status !== 'ACTIVE') throw stateConflict('The collection centre is inactive.');
-      if (!volunteer || volunteer.availability !== 'AVAILABLE' || !volunteer.geohash ||
-        volunteer.carryingCapacity < input.quantity || existingLock) {
-        throw stateConflict('The volunteer is unavailable or lacks capacity for this pickup.');
-      }
-      if (haversineDistanceKm(volunteer, centre) > DEFAULT_RADIUS_KM || haversineDistanceKm(centre, shelter) > DEFAULT_RADIUS_KM) {
-        throw stateConflict('This pickup or delivery is outside the service radius.');
-      }
-
-      const now = this.clock().toISOString();
-      const reservationId = randomUUID();
-      const id = randomUUID();
-      const record: Reservation = {
-        reservationId, deliveryId: id, centerId: input.centerId, requestId: request.requestId,
-        itemType: input.itemType, quantity: input.quantity, shelterId: shelter.shelterId, volunteerId,
-        bundleId: bundle?.bundleId ?? randomUUID(), status: 'ACTIVE', createdAt: now, updatedAt: now,
-        expiresAt: new Date(Date.parse(now) + PICKUP_WINDOW_MS).toISOString(),
-      };
-      const delivery: Delivery = { ...record, status: 'ASSIGNED', deliveredQuantity: 0, remainingQuantity: record.quantity };
-      const qrTokenId = randomUUID();
-      const bundleWrites = bundle ? [this.repo.bundleStatus(bundle.bundleId, 'AVAILABLE', 'RESERVED', record, now)] : [
-        this.repo.put(KeyBuilder.bundle(record.bundleId), {
-          entityType: 'BUNDLE', bundleId: record.bundleId, centerId: record.centerId, itemType: record.itemType,
-          quantity: record.quantity, status: 'RESERVED', qrTokenId, reservationId, createdBy: user.userId,
-          createdAt: now, updatedAt: now, GSI1PK: `CENTER#${record.centerId}#BUNDLES`,
-          GSI1SK: `BUNDLE#${now}#${record.bundleId}`,
-        }),
-        this.repo.put(KeyBuilder.qrToken(qrTokenId), {
-          entityType: 'BUNDLE_QR_TOKEN', qrTokenId, bundleId: record.bundleId, centerId: record.centerId, createdAt: now,
-        }),
-      ];
-
+      const request = await this.request(input.requestId);
       try {
+        const now = this.clock().toISOString();
+        const { record, writes } = await this.prepareClaim(user, input, volunteerId, request, now);
         await this.repo.transact([
-          this.repo.check(KeyBuilder.centre(centre.centerId), '#status = :active AND latitude = :lat AND longitude = :lon',
-            { ':active': 'ACTIVE', ':lat': centre.latitude, ':lon': centre.longitude }, { '#status': 'status' }),
-          this.repo.check(KeyBuilder.shelter(shelter.shelterId), '#status = :active AND latitude = :lat AND longitude = :lon',
-            { ':active': 'ACTIVE', ':lat': shelter.latitude, ':lon': shelter.longitude }, { '#status': 'status' }),
-          this.repo.check(KeyBuilder.volunteer(volunteerId),
-            'availability = :available AND carryingCapacity >= :q AND latitude = :lat AND longitude = :lon', {
-              ':available': 'AVAILABLE', ':q': input.quantity, ':lat': volunteer.latitude, ':lon': volunteer.longitude,
-            }),
-          this.repo.stock(record, 'available', 'reserved', now, record.quantity, {
-            previous: stock.bundledQuantity, next: packed - (bundle ? bundle.quantity : 0),
-          }),
+          ...writes,
           this.repo.request(request, record.itemType, record.quantity, 0, now),
-          this.repo.reservation(record),
-          this.repo.delivery(delivery),
-          this.repo.put(dispatchKeys.volunteerLock(volunteerId), { deliveryId: id }),
-          this.repo.put(KeyBuilder.volunteerTask(volunteerId, id), { deliveryId: id }),
           this.repo.put(key, { fingerprint, result: record }),
-          this.repo.movement(record, 'RESERVED', record.quantity, user.userId, 'Reservation created', now),
-          ...bundleWrites,
         ]);
         return record;
       } catch (error) {
-        if (!isDispatchConflict(error)) throw error;
         const winner = await this.replay<Reservation>(key, fingerprint);
         if (winner) return winner;
+        if (!isDispatchConflict(error)) throw error;
         if (attempt >= 4) throw stateConflict('The pickup changed concurrently. Refresh and try again.');
         await new Promise((resolve) => setTimeout(resolve, 20 * (attempt + 1)));
       }
     }
+  }
+
+  async prepareClaim(user: AuthenticatedUser, input: ClaimInput, volunteerId: string, request: ShelterRequestRecord, now: string): Promise<{ record: Reservation; writes: Transaction }> {
+    const [centre, volunteer, stock, existingLock, bundle] = await Promise.all([
+      this.repo.get<CentreProfile>(KeyBuilder.centre(input.centerId)),
+      this.repo.get<VolunteerProfile>(KeyBuilder.volunteer(volunteerId)),
+      this.repo.get<CentreStockItem>(KeyBuilder.centreStock(input.centerId, input.itemType)),
+      this.repo.get(dispatchKeys.volunteerLock(volunteerId)),
+      input.bundleId ? this.repo.get<BundleRecord>(KeyBuilder.bundle(input.bundleId)) : null,
+    ]);
+    const packed = stock?.bundledQuantity ?? 0;
+    if (!stock || stock.available < input.quantity || (!input.bundleId && stock.available - packed < input.quantity)) throw noStock();
+    if (input.bundleId && (!bundle || bundle.status !== 'AVAILABLE' || bundle.centerId !== input.centerId ||
+      bundle.itemType !== input.itemType || bundle.quantity !== input.quantity || packed < input.quantity)) throw noStock();
+
+    const shelter = await this.repo.get<ShelterProfile>(KeyBuilder.shelter(request.shelterId));
+    const line = request.items.find((item) => item.itemType === input.itemType);
+    if (!shelter || shelter.status !== 'ACTIVE' || !line || !isOpenForAllocation(request.status) || line.outstandingQuantity < input.quantity) {
+      throw stateConflict('The shelter request no longer needs this quantity.');
+    }
+    if (!centre || centre.status !== 'ACTIVE') throw stateConflict('The collection centre is inactive.');
+    if (!volunteer || volunteer.availability !== 'AVAILABLE' || !volunteer.geohash ||
+      volunteer.carryingCapacity < input.quantity || existingLock) {
+      throw stateConflict('The volunteer is unavailable or lacks capacity for this pickup.');
+    }
+    if (haversineDistanceKm(volunteer, centre) > DEFAULT_RADIUS_KM || haversineDistanceKm(centre, shelter) > DEFAULT_RADIUS_KM) {
+      throw stateConflict('This pickup or delivery is outside the service radius.');
+    }
+
+    const reservationId = randomUUID();
+    const id = randomUUID();
+    const record: Reservation = {
+      reservationId, deliveryId: id, centerId: input.centerId, requestId: request.requestId,
+      itemType: input.itemType, quantity: input.quantity, shelterId: shelter.shelterId, volunteerId,
+      bundleId: bundle?.bundleId ?? randomUUID(), status: 'ACTIVE', createdAt: now, updatedAt: now,
+      expiresAt: new Date(Date.parse(now) + PICKUP_WINDOW_MS).toISOString(),
+    };
+    const delivery: Delivery = { ...record, status: 'ASSIGNED', deliveredQuantity: 0, remainingQuantity: record.quantity };
+    const qrTokenId = randomUUID();
+    const bundleWrites = bundle ? [this.repo.bundleStatus(bundle.bundleId, 'AVAILABLE', 'RESERVED', record, now)] : [
+      this.repo.put(KeyBuilder.bundle(record.bundleId), {
+        entityType: 'BUNDLE', bundleId: record.bundleId, centerId: record.centerId, itemType: record.itemType,
+        quantity: record.quantity, status: 'RESERVED', qrTokenId, reservationId, createdBy: user.userId,
+        createdAt: now, updatedAt: now, GSI1PK: `CENTER#${record.centerId}#BUNDLES`,
+        GSI1SK: `BUNDLE#${now}#${record.bundleId}`,
+      }),
+      this.repo.put(KeyBuilder.qrToken(qrTokenId), {
+        entityType: 'BUNDLE_QR_TOKEN', qrTokenId, bundleId: record.bundleId, centerId: record.centerId, createdAt: now,
+      }),
+    ];
+
+    return { record, writes: [
+      this.repo.check(KeyBuilder.centre(centre.centerId), '#status = :active AND latitude = :lat AND longitude = :lon',
+        { ':active': 'ACTIVE', ':lat': centre.latitude, ':lon': centre.longitude }, { '#status': 'status' }),
+      this.repo.check(KeyBuilder.shelter(shelter.shelterId), '#status = :active AND latitude = :lat AND longitude = :lon',
+        { ':active': 'ACTIVE', ':lat': shelter.latitude, ':lon': shelter.longitude }, { '#status': 'status' }),
+      this.repo.check(KeyBuilder.volunteer(volunteerId),
+        'availability = :available AND carryingCapacity >= :q AND latitude = :lat AND longitude = :lon', {
+          ':available': 'AVAILABLE', ':q': input.quantity, ':lat': volunteer.latitude, ':lon': volunteer.longitude,
+        }),
+      this.repo.stock(record, 'available', 'reserved', now, record.quantity, {
+        previous: stock.bundledQuantity, next: packed - (bundle ? bundle.quantity : 0),
+      }),
+      this.repo.reservation(record),
+      this.repo.delivery(delivery),
+      this.repo.put(dispatchKeys.allocation(request.requestId, id), { deliveryId: id }),
+      this.repo.put(dispatchKeys.volunteerLock(volunteerId), { deliveryId: id }),
+      this.repo.put(KeyBuilder.volunteerTask(volunteerId, id), { deliveryId: id }),
+      this.repo.movement(record, 'RESERVED', record.quantity, user.userId, 'Reservation created', now),
+      ...bundleWrites,
+    ] };
   }
 
   async confirm(user: AuthenticatedUser, id: string) {
@@ -205,6 +211,7 @@ export class DispatchService {
           this.repo.stock(record, 'reserved', 'available', now, record.quantity, { next: 0 }),
           this.repo.bundleStatus(record.bundleId, 'RESERVED', 'AVAILABLE', record, now),
           this.repo.releaseLock(record.volunteerId, record.deliveryId),
+          this.repo.delete(dispatchKeys.allocation(record.requestId, record.deliveryId)),
           this.repo.movement(record, 'RETURNED', record.quantity, user?.userId ?? 'reservation-expiry', status, now),
         ]);
         return next;
@@ -273,6 +280,7 @@ export class DispatchService {
     let next: Delivery;
     const writes: Parameters<DispatchRepository['transact']>[0] = [];
     if (reporting) {
+      if (delivery.reallocationRequired) throw stateConflict('Dispatch must redirect this delivery before another drop-off.');
       if (pending) throw stateConflict('The shelter must confirm the pending drop-off before another can be reported.');
       if (input.receiptId || quantity <= 0 || quantity > delivery.remainingQuantity) {
         throw ApiError.validationError('Report a positive quantity within the remaining pickup.');
@@ -315,6 +323,7 @@ export class DispatchService {
           this.repo.reservation({ ...record, status: 'COMPLETED', updatedAt: nextTimestamp(record.updatedAt, now) }, record),
           this.repo.bundleStatus(record.bundleId, 'PICKED_UP', 'DELIVERED', record, now),
           this.repo.releaseLock(record.volunteerId, id),
+          this.repo.delete(dispatchKeys.allocation(record.requestId, id)),
         );
       }
     }

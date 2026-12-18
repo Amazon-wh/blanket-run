@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { CreateTableCommand, DeleteTableCommand, DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DynamoRepository, KeyBuilder } from '../../src/config/dynamodb';
 import { DispatchRepository } from '../../src/modules/dispatch/dispatch.repository';
 import { DispatchService } from '../../src/modules/dispatch/dispatch.service';
@@ -129,10 +129,6 @@ describe.runIf(enabled)('Phase 2 transactions on DynamoDB Local', () => {
     const scans = await Promise.all([1, 2].map(() => run().post(`${deliveryPath}/pickup`).set('Authorization', aToken).send({ qrTokenId })));
     expect(scans.map(({ status }) => status).sort()).toEqual([200, 409]);
     expect(scans.find(({ status }) => status === 409)?.body.error.code).toBe('ALREADY_SCANNED');
-    await run().post(`${urls}/requests/${input.requestId}/cancel`).set('Authorization', operator).expect(409);
-    await run().patch(`${urls}/requests/${input.requestId}`).set('Authorization', operator)
-      .send({ items: [{ itemType: 'BLANKET', quantity: 4 }] }).expect(409);
-
     const receipt = (token: string, key: string, deliveredQuantity: number, receiptId?: string, notes?: string) =>
       run().post(`${deliveryPath}/complete`).set('Authorization', token).set('Idempotency-Key', key)
         .send({ deliveredQuantity, receiptId, notes });
@@ -218,4 +214,76 @@ describe.runIf(enabled)('Phase 2 transactions on DynamoDB Local', () => {
     expect((await dispatch.reservation(expired.reservationId)).status).toBe('EXPIRED');
     expect(await stock(expired.centerId)).toMatchObject({ available: 3, bundledQuantity: 3, reserved: 0 });
   }, 15000);
+
+  it('releases unpicked goods on reduction and redirects the remaining custody only after a pending receipt settles', async () => {
+    const source = await fixture(8);
+    const destination = await fixture(4);
+    await seedStock(source.input);
+    const admin = await auth('ADMIN', 'dispatcher');
+    const aToken = await auth('VOLUNTEER', source.a);
+    const loaded = await dispatch.claim(volunteer(source.a), { ...source.input, quantity: 4 }, 'loaded');
+    const waiting = await dispatch.claim(volunteer(source.b), { ...source.input, quantity: 4 }, 'waiting');
+    await dispatch.confirm(volunteer(source.a), loaded.reservationId);
+    const bundle = await db.getItem(KeyBuilder.bundle(loaded.bundleId));
+    await dispatch.pickup(volunteer(source.a), loaded.deliveryId, String(bundle?.qrTokenId));
+    const reported = await run().post(`${urls}/deliveries/${loaded.deliveryId}/complete`)
+      .set('Authorization', aToken).set('Idempotency-Key', 'drop-off').send({ deliveredQuantity: 1 }).expect(200);
+    const receiptId = reported.body.data.pendingReceipt.receiptId;
+    const reduction = await run().patch(`${urls}/requests/${source.input.requestId}`).set('Authorization', source.operator)
+      .send({ items: [{ itemType: 'BLANKET', quantity: 1 }] }).expect(200);
+    expect(reduction.body.data.items[0]).toMatchObject({ requestedQuantity: 1, allocatedQuantity: 4, outstandingQuantity: 0 });
+    expect(await dispatch.reservation(waiting.reservationId)).toMatchObject({ status: 'CANCELLED' });
+    expect(await dispatch.delivery(loaded.deliveryId)).toMatchObject({ reallocationRequired: true, volunteerId: source.a });
+    expect(await stock(source.input.centerId)).toMatchObject({ totalReceived: 8, available: 4, reserved: 0, pickedUp: 4, delivered: 0 });
+
+    const redirect = () => run().post(`${urls}/dispatch/reassign`).set('Authorization', admin).set('Idempotency-Key', 'redirect')
+      .send({ deliveryId: loaded.deliveryId, requestId: destination.input.requestId, reason: 'Reduced shelter demand' });
+    const receipt = () => run().post(`${urls}/deliveries/${loaded.deliveryId}/complete`).set('Authorization', source.operator)
+      .set('Idempotency-Key', 'receive-one').send({ receiptId, deliveredQuantity: 1 });
+    const [redirection, confirmed] = await Promise.all([redirect(), receipt()]);
+    expect([200, 409]).toContain(redirection.status);
+    expect(confirmed.status).toBe(200);
+    const final = await redirect().expect(200);
+    expect(final.body.data).toMatchObject({
+      shelterId: destination.shelterId, remainingQuantity: 3, deliveredQuantity: 1, volunteerId: source.a, reallocationRequired: false,
+    });
+    expect((await dispatch.request(source.input.requestId)).items[0]).toMatchObject({ allocatedQuantity: 0, fulfilledQuantity: 1 });
+    expect((await dispatch.request(destination.input.requestId)).items[0]).toMatchObject({ allocatedQuantity: 3, fulfilledQuantity: 0 });
+    expect(await stock(source.input.centerId)).toMatchObject({ totalReceived: 8, available: 4, reserved: 0, pickedUp: 3, delivered: 1 });
+    await run().get(`${urls}/admin/requests/${destination.input.requestId}/audit`).set('Authorization', admin)
+      .expect(200).expect(({ body }) => expect(body.data[0]).toMatchObject({ action: 'REDIRECTED_IN', quantity: 3 }));
+  }, 15000);
+
+  it('rejects a volunteer assignment and rolls back a split when one leg loses stock', async () => {
+    const source = await fixture(6);
+    const secondCentre = await fixture(3);
+    const a = { ...source.input, volunteerId: source.a, quantity: 3 };
+    const b = { ...a, centerId: secondCentre.input.centerId, volunteerId: source.b };
+    await seedStock(a);
+    await seedStock(b);
+    const admin = await auth('ADMIN', 'dispatcher');
+    const aToken = await auth('VOLUNTEER', source.a);
+    const assign = (token: string) => run().post(`${urls}/dispatch/assign`).set('Authorization', token)
+      .set('Idempotency-Key', 'split').send({ assignments: [a, b] });
+    await assign(aToken).expect(403);
+    const transact = db.transactWrite.bind(db);
+    const race = vi.spyOn(db, 'transactWrite').mockImplementationOnce(async (items) => {
+      // A stock update lands after both assignment legs pass their initial reads.
+      await seedStock(b, 0);
+      return transact(items);
+    });
+    try {
+      await assign(admin).expect(409);
+    } finally {
+      race.mockRestore();
+    }
+    expect(await stock(a.centerId)).toMatchObject({ available: 3, reserved: 0 });
+    expect((await dispatch.request(a.requestId)).items[0].allocatedQuantity).toBe(0);
+    await seedStock(b);
+    const result = await assign(admin).expect(201);
+    expect(result.body.data).toHaveLength(2);
+    expect((await assign(admin).expect(201)).body).toEqual(result.body);
+    expect((await dispatch.request(a.requestId)).items[0].allocatedQuantity).toBe(6);
+  }, 15000);
+
 });

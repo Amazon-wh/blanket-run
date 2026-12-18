@@ -95,3 +95,17 @@ DYNAMODB_ENDPOINT=http://localhost:8000 npx tsx src/local/expire-reservations.ts
 ```
 
 The SAM template runs the same release workflow every minute. Check the expiry Lambda’s CloudWatch logs for failed releases or scheduler errors after deployment.
+
+## Phase 3 dispatch rollout
+
+The admin command map uses the existing DynamoDB table and GSIs. Before using Phase 3 against a table with existing shelters or active Phase 2 deliveries, pause dispatch writes during the upgrade and run the index backfill using a deployment operator identity with table scan and conditional write access. The API Lambda does not need scan permissions.
+
+```sh
+npx tsx src/local/backfill-dispatch-indexes.ts
+PHASE3_BACKFILL=apply npx tsx src/local/backfill-dispatch-indexes.ts
+npx tsx src/local/backfill-dispatch-indexes.ts
+```
+
+Use the deployment's AWS region and `DYNAMODB_TABLE` for all three commands. The final preview should report zero candidates and conflicts. The backfill adds lookup keys and does not change custody or quantities.
+
+SAM enables Amazon Location Routes V2. Local development uses labeled straight-line estimates by default. Set `ROUTE_PROVIDER=amazon` with suitable AWS credentials to exercise the road provider locally.

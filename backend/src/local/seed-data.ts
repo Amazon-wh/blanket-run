@@ -256,6 +256,8 @@ export function buildSeedItems(timestamp = SEED_TIMESTAMP): Array<Record<string,
     items.push({
       ...KeyBuilder.shelter(shelter.shelterId),
       entityType: 'SHELTER',
+        GSI1PK: 'SHELTER#ACTIVE',
+        GSI1SK: `SHELTER#${shelter.shelterId}`,
       GSI2PK: `GEO#${geohash}`,
       GSI2SK: `SHELTER#${shelter.shelterId}`,
       shelterId: shelter.shelterId,

@@ -1,3 +1,4 @@
+import type { AdminDispatchService } from '../admin/admin-dispatch.service';
 import { Router } from 'express';
 import { authenticate } from '../../middleware/authenticate';
 import { authorize } from '../../middleware/authorize';
@@ -58,6 +59,7 @@ export function createSheltersRouter(
 export function createRequestsRouter(
   tokenVerifier?: TokenVerifier,
   sheltersService = new SheltersService(),
+  dispatch?: AdminDispatchService,
 ): Router {
   const router = Router();
   const controller = new SheltersController(sheltersService);
@@ -80,7 +82,9 @@ export function createRequestsRouter(
     authenticate(tokenVerifier),
     authorize('SHELTER_OPERATOR', 'ADMIN'),
     validate({ params: idParamSchema, body: updateRequestSchema }),
-    asyncHandler(controller.updateRequest),
+    asyncHandler(dispatch ? async (req, res) => {
+      res.json({ data: await dispatch.changeDemand(req.user!, String(req.params.id), req.body) });
+    } : controller.updateRequest),
   );
 
   router.post(
@@ -88,7 +92,9 @@ export function createRequestsRouter(
     authenticate(tokenVerifier),
     authorize('SHELTER_OPERATOR', 'ADMIN'),
     validate({ params: idParamSchema, body: cancelRequestSchema }),
-    asyncHandler(controller.cancelRequest),
+    asyncHandler(dispatch ? async (req, res) => {
+      res.json({ data: await dispatch.changeDemand(req.user!, String(req.params.id), {}, req.body ?? {}) });
+    } : controller.cancelRequest),
   );
 
   return router;
