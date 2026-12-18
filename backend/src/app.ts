@@ -1,10 +1,16 @@
 
 import express, { type Express } from 'express';
 
+import { requestIdMiddleware } from './middleware/requestId.js';
+import { notFoundHandler } from './middleware/notFound.js';
+import { errorHandler } from './middleware/errorHandler.js';
+
 export function createApp(): Express {
   const app = express();
 
   app.disable('x-powered-by');
+
+  app.use(requestIdMiddleware);
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/v1/health', (_req, res) => {
@@ -14,6 +20,9 @@ export function createApp(): Express {
       timestamp: new Date().toISOString(),
     });
   });
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
 
   return app;
 }
