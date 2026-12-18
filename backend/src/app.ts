@@ -1,101 +1,79 @@
-
+import cors from 'cors';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
-import cors from 'cors';
+import { getEnv } from './config/env';
+import type { DynamoRepository } from './config/dynamodb';
+import { errorHandler } from './middleware/errorHandler';
+import { notFoundMiddleware } from './middleware/notFound';
+import { requestIdMiddleware } from './middleware/requestId';
+import { createApiRouter } from './routes';
+import type { TokenVerifier } from './services/tokenVerifier';
+import { ApiError } from './utils/ApiError';
 
-import authRoutes from './modules/auth/auth.routes.js';
-import { authenticate } from './middleware/authenticate.js';
-import { requestIdMiddleware } from './middleware/requestId.js';
-import { notFoundHandler } from './middleware/notFound.js';
-import { errorHandler } from './middleware/errorHandler.js';
-import { env } from './config/env.js';
-import { ApiError } from './utils/ApiError.js';
-import { verifyDynamoDbAccess } from './db/dynamodb.js';
+export interface CreateAppOptions {
+  tokenVerifier?: TokenVerifier;
+  dynamoRepository?: DynamoRepository;
+  /**
+   * Hook intended solely for automated tests to mount temporary routes
+   * for exercising middleware (e.g. authorize, validate, errorHandler)
+   * without polluting production routes.
+   */
+  mountExtraRoutes?: (app: Express) => void;
+}
 
-export function createApp(): Express {
+export function createApp(options?: CreateAppOptions): Express {
+  const env = getEnv();
   const app = express();
 
   app.disable('x-powered-by');
+  app.set('trust proxy', 1);
 
-  // Security headers
   app.use(helmet());
 
-  // CORS configuration
   app.use(
     cors({
-      origin(origin, callback) {
-        if (!origin || env.FRONTEND_ORIGINS.includes(origin)) {
+      origin: (origin, callback) => {
+        // Allow requests without an Origin header (e.g., server-to-server, curl, API Gateway health checks)
+        if (!origin) {
           callback(null, true);
           return;
         }
-
-        callback(ApiError.forbidden('Origin not allowed'));
+        if (
+          env.FRONTEND_ORIGINS.includes('*') ||
+          env.FRONTEND_ORIGINS.includes(origin)
+        ) {
+          callback(null, true);
+          return;
+        }
+        callback(ApiError.forbidden('Origin not allowed by CORS policy'));
       },
+      credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: [
-        'Content-Type',
-        'Authorization',
-        'X-Request-Id',
-        'Idempotency-Key',
-      ],
-      exposedHeaders: ['X-Request-Id'],
-      credentials: false,
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id', 'Idempotency-Key'],
       maxAge: 600,
     }),
   );
 
-  // Request middleware
   app.use(requestIdMiddleware);
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '100kb' }));
+  app.use(express.urlencoded({ extended: false, limit: '100kb' }));
 
-  // Application liveness check
-  app.get('/api/v1/health', (_req, res) => {
-    res.status(200).json({
-      status: 'ok',
-      service: 'blanket-run-api',
-      timestamp: new Date().toISOString(),
-    });
-  });
-
-  // Authenticated infrastructure readiness check
-  app.get(
-    '/api/v1/health/ready',
-    authenticate,
-    async (_req, res) => {
-      try {
-        await verifyDynamoDbAccess();
-
-        res.status(200).json({
-          status: 'ok',
-          service: 'blanket-run-api',
-          dependencies: {
-            dynamodb: 'ok',
-            indexes: ['GSI1', 'GSI2', 'GSI3'],
-          },
-        });
-      } catch {
-        res.status(503).json({
-          error: {
-            code: 'SERVICE_UNAVAILABLE',
-            message: 'DynamoDB is unavailable or its required indexes cannot be queried.',
-          },
-        });
-      }
-    },
+  app.use(
+    '/api/v1',
+    createApiRouter({
+      tokenVerifier: options?.tokenVerifier,
+      dynamoRepository: options?.dynamoRepository,
+    }),
   );
 
-  // Authentication routes, including /auth/me
-  app.use('/api/v1/auth', authRoutes);
+  if (options?.mountExtraRoutes) {
+    options.mountExtraRoutes(app);
+  }
 
-  // Not found handler
-  app.use(notFoundHandler);
-
-  // Centralized error handling
+  app.use(notFoundMiddleware);
   app.use(errorHandler);
 
   return app;
 }
 
 export const app = createApp();
-
-export default app;

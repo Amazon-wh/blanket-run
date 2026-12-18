@@ -1,7 +1,6 @@
+import type { NextFunction, Request, Response } from 'express';
+import { ApiError } from '../utils/ApiError';
 
-import type { RequestHandler } from 'express';
-import { ApiError } from '../utils/ApiError.js';
-
-export const notFoundHandler: RequestHandler = (_req, _res, next) => {
-  next(ApiError.notFound('Route not found.'));
-};
+export function notFoundMiddleware(req: Request, _res: Response, next: NextFunction): void {
+  next(ApiError.notFound(`Route ${req.method} ${req.originalUrl} not found`));
+}

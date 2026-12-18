@@ -1,9 +1,13 @@
 import { Router } from 'express';
-import { authenticate } from '../../middleware/authenticate.js';
-import { getCurrentUser } from './auth.controller.js';
+import { authenticate } from '../../middleware/authenticate';
+import type { TokenVerifier } from '../../services/tokenVerifier';
+import { asyncHandler } from '../../utils/asyncHandler';
+import { getMeHandler } from './auth.controller';
 
-const router = Router();
+export function createAuthRouter(tokenVerifier?: TokenVerifier): Router {
+  const router = Router();
 
-router.get('/me', authenticate, getCurrentUser);
+  router.get('/me', authenticate(tokenVerifier), asyncHandler(getMeHandler));
 
-export default router;
+  return router;
+}

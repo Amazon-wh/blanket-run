@@ -1,21 +1,13 @@
+import type { NextFunction, Request, RequestHandler, Response } from 'express';
 
-import type {
-  Request,
-  Response,
-  NextFunction,
-  RequestHandler,
-} from 'express';
-
-type AsyncController = (
-  req: Request,
-  res: Response,
-  next: NextFunction,
-) => Promise<unknown>;
-
+/**
+ * Wraps an async Express route handler and forwards any rejected promise
+ * to Express's centralized error handling middleware.
+ */
 export function asyncHandler(
-  controller: AsyncController,
+  fn: (req: Request, res: Response, next: NextFunction) => Promise<unknown> | unknown,
 ): RequestHandler {
-  return (req, res, next) => {
-    void controller(req, res, next).catch(next);
+  return (req: Request, res: Response, next: NextFunction): void => {
+    Promise.resolve(fn(req, res, next)).catch(next);
   };
 }

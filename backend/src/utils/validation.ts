@@ -1,0 +1,32 @@
+import { z } from 'zod';
+
+export const coordinatesSchema = z
+  .object({
+    latitude: z.number().finite().min(-90).max(90),
+    longitude: z.number().finite().min(-180).max(180),
+  })
+  .strict();
+
+export const idParamSchema = z
+  .object({
+    id: z
+      .string()
+      .trim()
+      .min(1)
+      .max(128)
+      .regex(/^[A-Za-z0-9_-]+$/, 'Identifier contains invalid characters'),
+  })
+  .strict();
+
+export const paginationQuerySchema = z
+  .object({
+    limit: z
+      .string()
+      .optional()
+      .transform((val) => (val === undefined ? 20 : Number(val)))
+      .refine((val) => Number.isInteger(val) && val >= 1 && val <= 100, {
+        message: 'limit must be an integer between 1 and 100',
+      }),
+    cursor: z.string().trim().min(1).max(1024).optional(),
+  })
+  .strict();

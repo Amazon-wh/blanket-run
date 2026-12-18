@@ -1,0 +1,64 @@
+# Blanket Run — Backend (Phase 0, Track B)
+
+Stateless, modular Node.js + TypeScript + Express backend for **Blanket Run**, supporting both local development (`src/server.ts`) and AWS Lambda via `serverless-http` (`src/lambda.ts`).
+
+## Architecture & Module Responsibilities
+
+- `src/app.ts` — Creates and configures the shared Express application (Helmet, strict CORS, request ID propagation, JSON body limits, `/api/v1` router, 404 handler, centralized error handler).
+- `src/server.ts` — Local development HTTP server entrypoint with `dotenv` loading and graceful `SIGINT`/`SIGTERM` shutdown.
+- `src/lambda.ts` — AWS Lambda entrypoint wrapping `app` via `serverless-http` (stateless, no server listener, no local filesystem dependency).
+- `src/config/env.ts` — Zod-based environment configuration validation. Enforces strict required variables in `production` and prevents wildcard CORS in `production`.
+- `src/config/aws.ts` — Centralized AWS SDK v3 `DynamoDBClient` initialization (supporting `DYNAMODB_ENDPOINT` for local DynamoDB).
+- `src/config/dynamodb.ts` — `DynamoDBDocumentClient` setup, `BlanketRun` single-table key builders (`KeyBuilder`), GSI definitions (`GSI1`, `GSI2`, `GSI3`), and `DynamoRepository` (no table scans).
+- `src/services/tokenVerifier.ts` — Cognito JWT verification using `jose` (`createRemoteJWKSet` with key caching and automatic rotation), validating signature, `issuer`, `exp`, `token_use`, `aud`/`client_id`, and role claims.
+- `src/middleware/` — `authenticate.ts`, `authorize.ts`, `validate.ts`, `requestId.ts`, `notFound.ts`, `errorHandler.ts`.
+- `src/modules/auth/` — `GET /api/v1/auth/me` controller, service, routes, and types.
+- `src/routes/index.ts` — Central `/api/v1` route registry (`GET /api/v1/health`, `/api/v1/auth/*`).
+- `src/utils/` — `ApiError.ts`, `asyncHandler.ts`, `logger.ts` (structured JSON logging with sensitive-key redaction).
+
+## Prerequisites
+
+- Node.js >= 20 LTS and npm
+
+## Installation & Local Execution
+
+```bash
+cd backend
+npm install
+cp .env.example .env
+npm run dev
+```
+
+Verify health locally:
+
+```bash
+curl http://localhost:4000/api/v1/health
+```
+
+## Production Build
+
+```bash
+npm run build
+npm start
+```
+
+## Testing
+
+```bash
+npm test
+```
+
+Runs Vitest + Supertest unit and integration tests covering environment validation, Cognito JWKS verification (using local test RSA keys via `jose`), RBAC for all 5 roles, Zod validation, error handling, and the Lambda handler.
+
+## AWS Lambda Configuration
+
+- **Handler**: `dist/lambda.handler`
+- **Runtime**: `nodejs22.x` (or `nodejs20.x`)
+- **API Gateway**: HTTP API routing `ANY /api/v1/{proxy+}` to the Lambda function.
+- **Required Production Environment Variables**: `NODE_ENV=production`, `AWS_REGION`, `DYNAMODB_TABLE`, `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID`, `FRONTEND_ORIGIN`.
+- **Optional Overrides**: `JWT_ISSUER`, `JWT_AUDIENCE`, `LOG_LEVEL`, `DYNAMODB_ENDPOINT` (local only).
+
+## Track D Dependencies & Limitations
+
+- AWS infrastructure provisioning (API Gateway HTTP API, Lambda function, DynamoDB `BlanketRun` table + `GSI1`/`GSI2`/`GSI3`, Cognito User Pool + App Client + Groups, IAM execution roles) is owned by **Track D**.
+- Live Cognito JWKS and live DynamoDB connectivity could not be verified in this environment without provisioned AWS resources.
