@@ -1,20 +1,16 @@
+import type { Request, Response } from 'express';
+import { ApiError } from '../../utils/ApiError';
+import { authService } from './auth.service';
+import type { AuthMeResponse } from './auth.types';
 
-import type { RequestHandler } from 'express';
-import { ApiError } from '../../utils/ApiError.js';
-
-export const getCurrentUser: RequestHandler = (req, res, next) => {
-  if (!req.auth) {
-    next(ApiError.unauthorized());
-    return;
+export function getMeHandler(req: Request, res: Response<AuthMeResponse>): void {
+  if (!req.user) {
+    throw ApiError.unauthorized('Authentication required');
   }
 
-  const email =
-    typeof req.auth.email === 'string' ? req.auth.email : '';
-
+  const profile = authService.getCurrentUserProfile(req.user);
   res.status(200).json({
-    userId: req.auth.userId,
-    name: email || req.auth.userId,
-    email,
-    role: req.auth.role,
+    success: true,
+    data: profile,
   });
-};
+}

@@ -1,0 +1,68 @@
+import { Router, type Request, type Response } from 'express';
+import type { DynamoRepository } from '../config/dynamodb';
+import { createAuthRouter } from '../modules/auth/auth.routes';
+import { DonationsRepository } from '../modules/donations/donations.repository';
+import { createDonationsRouter } from '../modules/donations/donations.routes';
+import { DonationsService } from '../modules/donations/donations.service';
+import { InventoryRepository } from '../modules/inventory/inventory.repository';
+import { createCentresRouter } from '../modules/inventory/inventory.routes';
+import { InventoryService } from '../modules/inventory/inventory.service';
+import { SheltersRepository } from '../modules/shelters/shelters.repository';
+import { createRequestsRouter, createSheltersRouter } from '../modules/shelters/shelters.routes';
+import { SheltersService } from '../modules/shelters/shelters.service';
+import { VolunteersRepository } from '../modules/volunteers/volunteers.repository';
+import { createVolunteersRouter } from '../modules/volunteers/volunteers.routes';
+import { VolunteersService } from '../modules/volunteers/volunteers.service';
+import { authenticate } from '../middleware/authenticate';
+import { verifyDynamoDbAccess } from '../config/readiness';
+import type { TokenVerifier } from '../services/tokenVerifier';
+
+export interface ApiRouterOptions {
+  tokenVerifier?: TokenVerifier;
+  dynamoRepository?: DynamoRepository;
+}
+
+export function createApiRouter(options?: ApiRouterOptions): Router {
+  const router = Router();
+
+  const inventoryService = new InventoryService(
+    new InventoryRepository(options?.dynamoRepository),
+  );
+  const donationsService = new DonationsService(
+    new DonationsRepository(options?.dynamoRepository),
+    inventoryService,
+  );
+  const sheltersService = new SheltersService(
+    new SheltersRepository(options?.dynamoRepository),
+  );
+  const volunteersService = new VolunteersService(
+    new VolunteersRepository(options?.dynamoRepository),
+  );
+
+  router.get('/health', (_req: Request, res: Response) => {
+    res.status(200).json({
+      success: true,
+      service: 'blanket-run-backend',
+      status: 'healthy',
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  router.get('/health/ready', authenticate(options?.tokenVerifier), async (_req, res) => {
+    try {
+      await verifyDynamoDbAccess();
+      res.json({ status: 'ok', dependencies: { dynamodb: 'ok', indexes: ['GSI1', 'GSI2', 'GSI3'] } });
+    } catch {
+      res.status(503).json({ error: { code: 'SERVICE_UNAVAILABLE', message: 'DynamoDB readiness check failed' } });
+    }
+  });
+
+  router.use('/auth', createAuthRouter(options?.tokenVerifier));
+  router.use('/donations', createDonationsRouter(options?.tokenVerifier, donationsService));
+  router.use('/centres', createCentresRouter(options?.tokenVerifier, inventoryService));
+  router.use('/shelters', createSheltersRouter(options?.tokenVerifier, sheltersService));
+  router.use('/requests', createRequestsRouter(options?.tokenVerifier, sheltersService));
+  router.use('/volunteers', createVolunteersRouter(options?.tokenVerifier, volunteersService));
+
+  return router;
+}

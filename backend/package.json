@@ -1,40 +1,41 @@
-
 {
   "name": "blanket-run-backend",
   "version": "0.1.0",
-  "private": true,
-  "type": "module",
-  "main": "dist/lambda.js",
+  "description": "Blanket Run winter-relief logistics backend (Phase 0 Track B)",
+  "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
+    "build": "tsc -p tsconfig.json",
+    "dev:db:setup": "tsx src/local/create-table.ts",
+    "dev:db:check": "tsx src/local/check-dynamodb.ts",
     "start": "node dist/server.js",
-    "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/*.test.ts src/**/*.test.ts",
-    "dev:db:setup": "node --env-file-if-exists=.env src/local/create-table.ts",
-    "dev:db:check": "node --env-file-if-exists=.env src/local/check-dynamodb.ts"
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
-    "@aws-sdk/client-dynamodb": "^3.1193.0",
-    "@aws-sdk/lib-dynamodb": "^3.1193.0",
-    "aws-jwt-verify": "^5.2.1",
-    "cors": "^2.8.6",
-    "dotenv": "^18.0.10",
-    "esbuild": "^0.28.2",
-    "express": "^5.3.0",
-    "helmet": "^9.0.0",
-    "serverless-http": "^4.0.0",
-    "zod": "^4.6.7"
+    "@aws-sdk/client-dynamodb": "^3.750.0",
+    "@aws-sdk/lib-dynamodb": "^3.750.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "helmet": "^8.0.0",
+    "jose": "^6.0.10",
+    "serverless-http": "^3.2.0",
+    "zod": "^3.24.2"
   },
   "devDependencies": {
-    "@types/aws-lambda": "^8.10.165",
-    "@types/cors": "^2.8.19",
-    "@types/express": "^5.0.6",
-    "@types/node": "^24.0.0",
-    "@types/supertest": "^7.2.1",
-    "aws-sdk-client-mock": "^4.1.0",
-    "supertest": "^7.3.2",
-    "tsx": "^4.20.3",
-    "typescript": "^5.7.2"
+    "@types/aws-lambda": "^8.10.147",
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.13.10",
+    "@types/supertest": "^6.0.2",
+    "supertest": "^7.0.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2",
+    "vitest": "^3.0.8"
+  },
+  "engines": {
+    "node": ">=20.0.0"
   }
 }

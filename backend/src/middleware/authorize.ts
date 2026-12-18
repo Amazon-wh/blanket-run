@@ -1,16 +1,20 @@
-import type { RequestHandler } from 'express';
-import type { UserRole } from '../modules/auth/auth.types.js';
-import { ApiError } from '../utils/ApiError.js';
+import type { NextFunction, Request, RequestHandler, Response } from 'express';
+import type { UserRole } from '../types/common.types';
+import { ApiError } from '../utils/ApiError';
 
+/**
+ * Enforces role-based access control on an already-authenticated request.
+ * Must be registered after `authenticate()`.
+ */
 export function authorize(...allowedRoles: UserRole[]): RequestHandler {
-  return (req, _res, next) => {
-    if (!req.auth) {
-      next(ApiError.unauthorized());
+  return (req: Request, _res: Response, next: NextFunction): void => {
+    if (!req.user) {
+      next(ApiError.unauthorized('Authentication required'));
       return;
     }
 
-    if (!allowedRoles.includes(req.auth.role)) {
-      next(ApiError.forbidden());
+    if (allowedRoles.length === 0 || !allowedRoles.includes(req.user.role)) {
+      next(ApiError.forbidden('You do not have permission to perform this action'));
       return;
     }
 

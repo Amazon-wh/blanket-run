@@ -43,18 +43,55 @@ export interface DonationItem {
   condition: ItemCondition;
 }
 
+export interface DonationEvent {
+  eventId: string;
+  status: DonationStatus;
+  timestamp: string;
+  actorId?: string;
+  notes?: string;
+}
+
 export interface Donation {
   donationId: string;
   donorId: string;
+  donorName?: string;
   centerId?: string;
   items: DonationItem[];
+  verifiedItems?: DonationItem[];
   fulfilmentMethod: FulfilmentMethod;
   pickupLocation?: GeoPoint;
   photoKeys?: string[];
   notes?: string;
   status: DonationStatus;
+  events?: DonationEvent[];
   createdAt: string;
   updatedAt: string;
+}
+
+export interface UploadUrlRequest {
+  contentType: 'image/jpeg' | 'image/png' | 'image/webp';
+  fileSizeBytes: number;
+}
+
+export interface UploadUrlResponse {
+  uploadUrl: string;
+  objectKey: string;
+  expiresInSeconds: number;
+}
+
+export interface CreateDonationPayload {
+  items: DonationItem[];
+  fulfilmentMethod: FulfilmentMethod;
+  pickupLocation?: GeoPoint;
+  photoKeys?: string[];
+  notes?: string;
+}
+
+export interface VerifyDonationPayload {
+  centerId: string;
+  decision: 'ACCEPT' | 'REJECT';
+  verifiedItems: DonationItem[];
+  notes?: string;
 }
 
 export interface InventoryAggregate {
@@ -65,6 +102,18 @@ export interface InventoryAggregate {
   pickedUp: number;
   delivered: number;
   updatedAt: string;
+}
+
+export type StockAdjustmentReason =
+  | 'VERIFIED_DONATION'
+  | 'DAMAGED'
+  | 'AUDIT_ADJUSTMENT';
+
+export interface AdjustStockPayload {
+  itemType: ItemType;
+  delta: number;
+  reason: StockAdjustmentReason;
+  referenceId?: string;
 }
 
 export interface CentreProfile {
@@ -96,6 +145,13 @@ export interface Bundle {
   updatedAt: string;
 }
 
+export interface CreateBundlePayload {
+  centerId: string;
+  itemType: ItemType;
+  quantity: number;
+  donationId?: string;
+}
+
 export type RequestStatus =
   | 'OPEN'
   | 'PARTIALLY_ALLOCATED'
@@ -105,10 +161,24 @@ export type RequestStatus =
   | 'ON_HOLD'
   | 'CANCELLED';
 
+export interface ShelterProfile {
+  shelterId: string;
+  name: string;
+  address?: string;
+  location: GeoPoint;
+  capacity?: number;
+}
+
 export interface ShelterRequest {
   requestId: string;
   shelterId: string;
   shelterName?: string;
+  items?: Array<{
+    itemType: ItemType;
+    requestedQuantity: number;
+    allocatedQuantity: number;
+    fulfilledQuantity: number;
+  }>;
   itemType: ItemType;
   quantity: number;
   allocatedQuantity: number;
@@ -118,6 +188,19 @@ export interface ShelterRequest {
   notes?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface CreateRequestPayload {
+  itemType: ItemType;
+  quantity: number;
+  urgency: UrgencyLevel;
+  notes?: string;
+}
+
+export interface UpdateRequestPayload {
+  quantity?: number;
+  urgency?: UrgencyLevel;
+  notes?: string;
 }
 
 /** Alias matching PLAN.MD phase-0 naming while preserving ShelterRequest clarity */

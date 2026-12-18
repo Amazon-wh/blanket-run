@@ -154,5 +154,8 @@ export const apiClient = {
 
   checkHealth: () => apiRequest<HealthResponse>('/health', { token: null }),
 
-  getMe: () => apiRequest<UserProfile>('/auth/me'),
+  getMe: async (): Promise<UserProfile> => {
+    const { data } = await apiRequest<{ data: Omit<UserProfile, 'name' | 'email'> & { email?: string } }>('/auth/me');
+    return { ...data, name: data.email || data.userId, email: data.email || '' };
+  },
 };

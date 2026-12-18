@@ -1,46 +1,108 @@
+import type { NextFunction, Request, Response } from 'express';
+import { ApiError } from '../utils/ApiError';
+import { logger } from '../utils/logger';
 
-import type { ErrorRequestHandler } from 'express';
-import { ApiError } from '../utils/ApiError.js';
-import { logger } from '../utils/logger.js';
+interface ExpressBodyParserError extends SyntaxError {
+  status?: number;
+  type?: string;
+}
 
-export const errorHandler: ErrorRequestHandler = (
-  error,
-  req,
-  res,
-  _next,
-) => {
-  if (res.headersSent) {
-    return;
+function isMalformedJsonError(err: unknown): err is ExpressBodyParserError {
+  if (!(err instanceof SyntaxError)) {
+    return false;
   }
+  const typed = err as ExpressBodyParserError;
+  return typed.type === 'entity.parse.failed' || typed.status === 400;
+}
 
-  if (error instanceof SyntaxError && 'body' in error) {
-    res.status(400).json({
+function isPayloadTooLargeError(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) {
+    return false;
+  }
+  const typed = err as { type?: string; status?: number };
+  return typed.type === 'entity.too.large' || typed.status === 413;
+}
+
+export function errorHandler(
+  err: unknown,
+  req: Request,
+  res: Response,
+  _next: NextFunction,
+): void {
+  const requestId = req.requestId;
+
+  if (err instanceof ApiError) {
+    if (err.statusCode >= 500) {
+      logger.error('Operational server error', {
+        requestId,
+        code: err.code,
+        statusCode: err.statusCode,
+        path: req.originalUrl,
+        method: req.method,
+        message: err.message,
+      });
+    } else {
+      logger.warn('API error response', {
+        requestId,
+        code: err.code,
+        statusCode: err.statusCode,
+        path: req.originalUrl,
+        method: req.method,
+      });
+    }
+
+    res.status(err.statusCode).json({
       error: {
-        code: 'VALIDATION_ERROR',
-        message: 'Invalid JSON request body',
+        code: err.code,
+        message: err.message,
+        ...(err.details !== undefined ? { details: err.details } : {}),
       },
     });
     return;
   }
 
-  const apiError =
-    error instanceof ApiError
-      ? error
-      : ApiError.internal();
-
-  if (apiError.statusCode >= 500) {
-    logger.error('Request failed', {
-      requestId: res.locals.requestId,
+  if (isMalformedJsonError(err)) {
+    logger.warn('Malformed JSON request body', {
+      requestId,
+      path: req.originalUrl,
       method: req.method,
-      path: req.path,
-      error: error instanceof Error ? error.message : 'Unknown error',
     });
+    res.status(400).json({
+      error: {
+        code: 'BAD_REQUEST',
+        message: 'Malformed JSON in request body',
+      },
+    });
+    return;
   }
 
-  res.status(apiError.statusCode).json({
+  if (isPayloadTooLargeError(err)) {
+    logger.warn('Request payload too large', {
+      requestId,
+      path: req.originalUrl,
+      method: req.method,
+    });
+    res.status(400).json({
+      error: {
+        code: 'BAD_REQUEST',
+        message: 'Request payload exceeds maximum allowed size',
+      },
+    });
+    return;
+  }
+
+  logger.error('Unhandled unexpected error', {
+    requestId,
+    path: req.originalUrl,
+    method: req.method,
+    errorName: err instanceof Error ? err.name : 'UnknownError',
+    errorMessage: err instanceof Error ? err.message : String(err),
+  });
+
+  res.status(500).json({
     error: {
-      code: apiError.code,
-      message: apiError.message,
+      code: 'INTERNAL_SERVER_ERROR',
+      message: 'An unexpected internal server error occurred',
     },
   });
-};
+}

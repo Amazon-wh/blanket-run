@@ -7,6 +7,5 @@ dist/
 .aws-sam/
 .serverless/
 coverage/
-backend/dist/
 .DS_Store
 dynamodb-local-metadata.json
