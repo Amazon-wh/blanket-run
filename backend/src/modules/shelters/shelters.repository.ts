@@ -120,6 +120,16 @@ export class SheltersRepository {
     return item ? mapShelterRequest(item) : null;
   }
 
+  async listShelterRequests(shelterId: string, limit: number, cursor?: Record<string, unknown>) {
+    const pk = KeyBuilder.shelter(shelterId).PK;
+    const page = await this.db.queryItems<Record<string, unknown>>({
+      KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+      ExpressionAttributeValues: { ':pk': pk, ':prefix': 'REQUEST#' },
+      ConsistentRead: true, Limit: limit, ExclusiveStartKey: cursor,
+    });
+    return { items: page.items.map(mapShelterRequest), lastEvaluatedKey: page.lastEvaluatedKey };
+  }
+
   async queryOpenRequestsByUrgency(params: {
     urgency: RequestUrgency;
     itemType?: ItemType;
@@ -158,6 +168,7 @@ export class SheltersRepository {
     requestId: string;
     expectedStatus: RequestStatus;
     expectedUpdatedAt: string;
+    status: RequestStatus;
     items: RequestLineItem[];
     itemTypes: ItemType[];
     urgency: RequestUrgency;
@@ -168,10 +179,11 @@ export class SheltersRepository {
   }): Promise<void> {
     const key = KeyBuilder.shelterRequest(params.shelterId, params.requestId);
     const setParts = [
-      'items = :items',
+      '#items = :items',
       'itemTypes = :itemTypes',
       'urgency = :urgency',
       'updatedAt = :updatedAt',
+      '#status = :status',
     ];
     const exprValues: Record<string, unknown> = {
       ':items': params.items,
@@ -180,6 +192,7 @@ export class SheltersRepository {
       ':updatedAt': params.updatedAt,
       ':expectedStatus': params.expectedStatus,
       ':expectedUpdatedAt': params.expectedUpdatedAt,
+      ':status': params.status,
     };
 
     if (params.notes !== undefined) {
@@ -194,10 +207,10 @@ export class SheltersRepository {
     }
 
     await this.db.updateItem(key, {
-      UpdateExpression: `SET ${setParts.join(', ')}`,
+      UpdateExpression: `SET ${setParts.join(', ')}${params.keepInOpenIndex ? '' : ' REMOVE GSI1PK, GSI1SK'}`,
       ConditionExpression:
         'attribute_exists(PK) AND #status = :expectedStatus AND updatedAt = :expectedUpdatedAt',
-      ExpressionAttributeNames: { '#status': 'status' },
+      ExpressionAttributeNames: { '#status': 'status', '#items': 'items' },
       ExpressionAttributeValues: exprValues,
     });
   }
@@ -206,6 +219,7 @@ export class SheltersRepository {
     shelterId: string;
     requestId: string;
     expectedStatus: RequestStatus;
+    expectedUpdatedAt: string;
     cancelledBy: string;
     cancelledAt: string;
     reason?: string;
@@ -222,6 +236,7 @@ export class SheltersRepository {
       ':cancelledBy': params.cancelledBy,
       ':cancelledAt': params.cancelledAt,
       ':expectedStatus': params.expectedStatus,
+      ':expectedUpdatedAt': params.expectedUpdatedAt,
     };
 
     if (params.reason !== undefined) {
@@ -231,7 +246,7 @@ export class SheltersRepository {
 
     await this.db.updateItem(key, {
       UpdateExpression: `SET ${setParts.join(', ')} REMOVE GSI1PK, GSI1SK`,
-      ConditionExpression: 'attribute_exists(PK) AND #status = :expectedStatus',
+      ConditionExpression: 'attribute_exists(PK) AND #status = :expectedStatus AND updatedAt = :expectedUpdatedAt',
       ExpressionAttributeNames: { '#status': 'status' },
       ExpressionAttributeValues: exprValues,
     });

@@ -210,9 +210,11 @@ Public liveness check for local dev, API Gateway + Lambda, and frontend connecti
 - **Access:** `ADMIN`, `VOLUNTEER`, `CENTRE_OPERATOR`, `SHELTER_OPERATOR`
 - **Query Params:** `urgency?`, `itemType?`, `limit?`
 
-### `PATCH /requests/:id` & `POST /requests/:id/cancel`
-- **Access:** Owning `SHELTER_OPERATOR` | `ADMIN`
-- **Behavior:** Recalculates outstanding demand; atomically releases unpicked reservations back to `available`, while preserving `pickedUp` volunteer custody and flagging for admin reallocation.
+### Request management
+
+- `GET /shelters/:id/requests` lists all requests for the owning operator or an administrator, including fully allocated and fulfilled requests.
+- `GET /requests/:id` returns an individual request with the same ownership rules.
+- `PATCH /requests/:id` and `POST /requests/:id/cancel` reject changes that would invalidate committed allocations or quantities already received. Dynamic reallocation is scheduled for Phase 3.
 
 ---
 
@@ -248,29 +250,36 @@ Public liveness check for local dev, API Gateway + Lambda, and frontend connecti
 }
 ```
 
-### `PATCH /volunteers/status` & `GET /volunteers/tasks`
-- **Access:** `VOLUNTEER`
-- **Status Request:** `{ "status": "AVAILABLE" | "BUSY" | "OFFLINE", "location"?: GeoPoint }`
+### Volunteer profile and dispatch
+
+- `GET /volunteers/me` and `PUT /volunteers/profile` read and save the authenticated volunteer’s profile, including vehicle, carrying capacity and coordinates.
+- `PATCH /volunteers/status` accepts `{ "status": "AVAILABLE" | "OFFLINE", "latitude"?: number, "longitude"?: number }`.
+- `GET /volunteers/offers` returns eligible claims for the signed-in volunteer. Pages advance by shelter request, so a page can contain multiple centre or item choices per request and can be empty with a remaining cursor.
+- `GET /volunteers/tasks` lists that volunteer’s deliveries. `GET /deliveries/:id` returns an individual delivery to the assigned volunteer. The delivery includes its reservation and bundle IDs, deadline, quantities, stage and pending receipt if present.
 
 ### `POST /reservations`
-- **Access:** `VOLUNTEER` | `ADMIN`
-- **Required Header:** `Idempotency-Key`
-- **Request:** `{ "centerId": "C101", "itemType": "BLANKET", "quantity": 15, "requestId": "R501", "bundleId"?: "B101" }`
-- **Response `201`:** `Reservation` (`status: "ACTIVE"`, `expiresAt`)
-- **Conflict `409`:** `INSUFFICIENT_INVENTORY` if `available < quantity`
 
-### `POST /reservations/:id/confirm` & `POST /reservations/:id/cancel`
-- **Access:** Reservation owner (`VOLUNTEER`) | `ADMIN`
+- **Access** — `VOLUNTEER` or `ADMIN`. An administrator supplies `volunteerId`. Volunteers claim for their authenticated identity.
+- **Required header** — `Idempotency-Key`. Identical retries by the same actor replay the original response. Changing input under the same key returns `409 STATE_CONFLICT`.
+- **Request** — `{ "centerId": "C101", "itemType": "BLANKET", "quantity": 15, "requestId": "R501", "bundleId"?: "B101", "volunteerId"?: "V101" }`.
+- **Response** — `201` with reservation `data`, including `status: "ACTIVE"`, `deliveryId`, `bundleId` and a ten-minute pickup deadline. An explicit bundle must be claimed whole. Where no bundle is specified, the transaction creates a QR bundle from unbundled units.
+- **Conflicts** — Loss of stock or the requested bundle returns `409 INSUFFICIENT_INVENTORY`. A volunteer can have one unfinished delivery. The maximum distance for each leg is 25 km.
+
+### `POST /reservations/:id/confirm` and `POST /reservations/:id/cancel`
+
+The assigned volunteer or an administrator can accept a reservation before the pickup deadline. Acceptance changes the reservation to `CONFIRMED` and the delivery to `PICKUP_PENDING`. The original deadline still applies. Cancellation is available for unpicked reservations and releases the stock, bundle and volunteer once.
 
 ### `POST /deliveries/:id/pickup`
-- **Access:** Assigned `VOLUNTEER`
-- **Request:** `{ "qrTokenId": string }`
-- **Behavior:** Resolves bundle token, validates assignment & reservation state, moves `reserved -> pickedUp` atomically. Returns `409 ALREADY_SCANNED` on duplicate scan.
 
-### `POST /deliveries/:id/complete`
-- **Access:** Assigned `VOLUNTEER` | Owning `SHELTER_OPERATOR`
-- **Request:** `{ "deliveredQuantity": number, "notes"?: string }`
-- **Behavior:** Moves `pickedUp -> delivered` and updates request fulfilled totals; handles partial deliveries explicitly.
+The assigned volunteer supplies `{ "qrTokenId": string }` for an accepted reservation. Pickup moves `reserved → pickedUp` and records the bundle’s custodian. A second scan returns `409 ALREADY_SCANNED`.
+
+### `GET /shelters/receipts` and `POST /deliveries/:id/complete`
+
+The receipt list shows pending reports for shelters owned by the authenticated operator. The completion endpoint requires an `Idempotency-Key` for both stages.
+
+1. The assigned volunteer submits `{ "deliveredQuantity": number, "notes"?: string }` to report a drop-off. The delivery response includes the pending `receiptId`. Only one report can be pending at a time.
+2. The owning operator submits `{ "receiptId": string, "deliveredQuantity": number, "notes"?: string }` with the actual quantity, from zero through the reported quantity. A mismatch requires notes.
+3. Confirmation moves only received units from `pickedUp` to `delivered` and updates request fulfillment. The remaining units stay in volunteer custody on the same delivery. The delivery closes when the remaining quantity reaches zero.
 
 ---
 
@@ -320,14 +329,14 @@ Public liveness check for local dev, API Gateway + Lambda, and frontend connecti
       "routeEstimate": {
         "distanceKm": 6.4,
         "durationMinutes": 16,
-        "source": "OSRM"
+        "source": "HAVERSINE"
       }
     }
   ],
   "generatedAt": "2026-12-17T14:05:00.000Z"
 }
 ```
-> **Note:** `availableAtQueryTime` is advisory from GSI/reads; `POST /dispatch/assign` and `POST /reservations` MUST revalidate inside DynamoDB `TransactWriteItems`.
+Phase 2 rankings use one centre per recommendation and may propose fewer units than requested. Each allocation can include a whole `bundleId`. `itemType` is optional and defaults to the first line with outstanding demand. `maxRadiusKm` defaults to 25 and can be reduced. `allowSplitAllocation` accepts `false`. `routeEstimate.source` is `HAVERSINE`, with duration estimated at 25 km/h. The reservation transaction revalidates eligibility and all affected quantities.
 
 ### `POST /routes/optimize` *(Track C)*
 - **Access:** `VOLUNTEER` | `ADMIN`

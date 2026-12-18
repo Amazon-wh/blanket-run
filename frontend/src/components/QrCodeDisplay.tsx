@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import QRCode from 'qrcode';
+import { renderQrToken } from '../services/qrService';
 
 interface QrCodeDisplayProps {
   tokenId: string;
@@ -12,12 +12,7 @@ export function QrCodeDisplay({ tokenId, size = 112 }: QrCodeDisplayProps) {
 
   useEffect(() => {
     let cancelled = false;
-    QRCode.toString(tokenId, {
-      type: 'svg',
-      width: size,
-      margin: 1,
-      color: { dark: '#0f172a', light: '#ffffff' },
-    })
+    renderQrToken(tokenId, size)
       .then((svg) => {
         if (!cancelled) setSvgMarkup(svg);
       })

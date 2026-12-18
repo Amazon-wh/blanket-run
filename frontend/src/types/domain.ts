@@ -230,6 +230,7 @@ export type ReservationStatus =
 
 export interface Reservation {
   reservationId: string;
+  deliveryId: string;
   centerId: string;
   volunteerId: string;
   requestId: string;
@@ -246,7 +247,9 @@ export type DeliveryStatus =
   | 'PICKUP_PENDING'
   | 'IN_TRANSIT'
   | 'DELIVERED'
-  | 'EXCEPTION';
+  | 'EXCEPTION'
+  | 'CANCELLED'
+  | 'EXPIRED';
 
 export interface Delivery {
   deliveryId: string;
@@ -258,10 +261,31 @@ export interface Delivery {
   bundleId?: string;
   itemType: ItemType;
   quantity: number;
-  deliveredQuantity?: number;
+  deliveredQuantity: number;
+  remainingQuantity: number;
+  expiresAt: string;
+  pendingReceipt?: { receiptId: string; reportedQuantity: number; reportedAt: string; notes?: string };
   status: DeliveryStatus;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface TaskOffer {
+  centerId: string;
+  centerName: string;
+  requestId: string;
+  shelterId: string;
+  shelterName: string;
+  itemType: ItemType;
+  quantity: number;
+  bundleId?: string;
+  urgency: string;
+}
+
+export interface ReceiptInput {
+  deliveredQuantity: number;
+  receiptId?: string;
+  notes?: string;
 }
 
 export interface HealthResponse {

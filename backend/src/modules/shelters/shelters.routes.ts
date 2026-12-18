@@ -4,7 +4,7 @@ import { authorize } from '../../middleware/authorize';
 import { validate } from '../../middleware/validate';
 import type { TokenVerifier } from '../../services/tokenVerifier';
 import { asyncHandler } from '../../utils/asyncHandler';
-import { idParamSchema } from '../../utils/validation';
+import { idParamSchema, paginationQuerySchema } from '../../utils/validation';
 import { SheltersController } from './shelters.controller';
 import {
   cancelRequestSchema,
@@ -38,6 +38,12 @@ export function createSheltersRouter(
     asyncHandler(controller.getShelterById),
   );
 
+  router.get('/:id/requests', authenticate(tokenVerifier), authorize('SHELTER_OPERATOR', 'ADMIN'),
+    validate({ params: idParamSchema, query: paginationQuerySchema }), asyncHandler(async (req, res) => {
+      const query = req.query as unknown as { limit: number; cursor?: string };
+      res.json(await sheltersService.listShelterRequests(req.user!, String(req.params.id), query.limit, query.cursor));
+    }));
+
   router.post(
     '/:id/requests',
     authenticate(tokenVerifier),
@@ -63,6 +69,11 @@ export function createRequestsRouter(
     validate({ query: openRequestsQuerySchema }),
     asyncHandler(controller.listOpenRequests),
   );
+
+  router.get('/:id', authenticate(tokenVerifier), authorize('SHELTER_OPERATOR', 'ADMIN'),
+    validate({ params: idParamSchema }), asyncHandler(async (req, res) => {
+      res.json({ data: await sheltersService.getRequest(req.user!, String(req.params.id)) });
+    }));
 
   router.patch(
     '/:id',

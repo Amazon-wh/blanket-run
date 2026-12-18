@@ -149,9 +149,9 @@ Both builds and type checks and all 48 backend tests passed after the repository
 | **Track D** | • **QR Pickup Verification:** Endpoint/hook resolving `qrTokenId` → validating assigned volunteer & reservation state → executing conditional pickup transaction → rejecting duplicate scans with `409`.<br>• **Reservation Expiry Lambda (`ExpiryFunction`):** Dedicated Lambda triggered every 1 min by **EventBridge Scheduler** finding `ACTIVE` reservations with `expiresAt <= now` and atomically setting `EXPIRED` + restoring `reserved -> available` (never relying on DynamoDB TTL for stock release). | Track B reservation schema + Phase 0 SAM/Serverless stack |
 
 **Phase 2 Exit Gate (Milestone: First Full End-to-End Path):**
-- [ ] Full workflow passes in UI: Donation → Verify → Request → Reserve → QR Pickup → Deliver → Shelter Confirm.
-- [ ] Firing 2 simultaneous `POST /reservations` for the last stock succeeds once and returns `409` for the second.
-- [ ] Expired reservation releases stock **once**; duplicate QR scan is rejected safely.
+- [x] Chromium passed donation → verification → request → reservation → QR pickup → drop-off → partial and final shelter receipts in demo mode and against the local API.
+- [x] Two simultaneous `POST /reservations` calls for the last stock succeeded once and returned `409` for the other on DynamoDB Local.
+- [x] DynamoDB Local verified expiry releases stock once and duplicate QR pickup returns `409 ALREADY_SCANNED`. The SAM transform verified the one-minute schedule.
 
 ---
 
