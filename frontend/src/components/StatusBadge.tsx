@@ -1,3 +1,5 @@
+import { Badge } from './ui/surfaces';
+
 interface StatusBadgeProps {
   value: string;
 }
@@ -30,14 +32,22 @@ const BADGE_CLASSES: Record<string, string> = {
   LOW: 'bg-slate-100 text-slate-700 border-slate-200',
 };
 
+const LABELS: Record<string, string> = {
+  ADDED_TO_INVENTORY: 'Added to stock',
+  VERIFIED: 'Checked by centre',
+  PARTIALLY_ALLOCATED: 'Some supplies set aside',
+  FULLY_ALLOCATED: 'Supplies set aside',
+  FULFILLED: 'Received in full',
+  PICKUP_PENDING: 'Ready for pickup',
+  REALLOCATION_REQUIRED: 'Needs a new destination',
+  DATA_UNAVAILABLE: 'Data unavailable',
+};
+
+export function statusLabel(value: string) {
+  const sentence = value.toLowerCase().replaceAll('_', ' ');
+  return LABELS[value] ?? (sentence.charAt(0).toUpperCase() + sentence.slice(1));
+}
+
 export function StatusBadge({ value }: StatusBadgeProps) {
-  const classes =
-    BADGE_CLASSES[value] || 'bg-slate-100 text-slate-800 border-slate-200';
-  return (
-    <span
-      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-wide ${classes}`}
-    >
-      {value.replaceAll('_', ' ')}
-    </span>
-  );
+  return <Badge className={BADGE_CLASSES[value] ?? 'border-border bg-muted text-foreground'}>{statusLabel(value)}</Badge>;
 }
