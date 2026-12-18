@@ -14,6 +14,12 @@ import type {
   UploadUrlRequest,
   UploadUrlResponse,
   VerifyDonationPayload,
+  Delivery,
+  ReceiptInput,
+  Reservation,
+  ReservationStatus,
+  TaskOffer,
+  VolunteerProfile,
 } from '../types/domain';
 
 const STORAGE_KEY = 'blanket_run_phase1_mock_state_v1';
@@ -23,6 +29,10 @@ interface MockState {
   centres: CentreProfile[];
   bundles: Bundle[];
   requests: ShelterRequest[];
+  deliveries?: Delivery[];
+  volunteer?: VolunteerProfile;
+  claimReplays?: Record<string, { fingerprint: string; result: Reservation }>;
+  receiptReplays?: Record<string, { fingerprint: string; result: Delivery }>;
 }
 
 function createInitialState(): MockState {
@@ -241,6 +251,76 @@ function randomId(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
 }
 
+function availableLoose(state: MockState, centerId: string, itemType: ItemType): number {
+  const stock = state.centres.find((centre) => centre.centerId === centerId)?.inventory?.[itemType];
+  const packed = state.bundles.filter((bundle) => bundle.centerId === centerId &&
+    bundle.itemType === itemType && bundle.status === 'AVAILABLE').reduce((sum, bundle) => sum + bundle.quantity, 0);
+  return (stock?.available ?? 0) - packed;
+}
+
+function demoVolunteer(state: MockState): VolunteerProfile {
+  return state.volunteer ?? {
+    volunteerId: 'U-VOL-1', name: 'Ravi Kumar', status: 'AVAILABLE', vehicleType: 'CAR', capacityUnits: 40,
+    location: { latitude: 25.5941, longitude: 85.1376 },
+  };
+}
+
+function updateRequestTotals(request: ShelterRequest, allocated: number, delivered: number, now: string) {
+  request.allocatedQuantity += allocated;
+  request.deliveredQuantity += delivered;
+  request.status = request.deliveredQuantity === request.quantity ? 'FULFILLED'
+    : request.allocatedQuantity + request.deliveredQuantity === request.quantity ? 'FULLY_ALLOCATED'
+    : request.allocatedQuantity + request.deliveredQuantity > 0 ? 'PARTIALLY_ALLOCATED' : 'OPEN';
+  request.updatedAt = now;
+}
+
+function taskParts(state: MockState, task: Delivery) {
+  const request = state.requests.find((request) => request.requestId === task.requestId);
+  const stock = state.centres.find((centre) => centre.centerId === task.centerId)?.inventory?.[task.itemType];
+  const bundle = state.bundles.find((bundle) => bundle.bundleId === task.bundleId);
+  if (!request || !stock || !bundle) throw new ApiClientError('Delivery records are unavailable.', 409, 'STATE_CONFLICT');
+  return { request, stock, bundle };
+}
+
+function unpicked(task: Delivery) {
+  return task.status === 'ASSIGNED' || task.status === 'PICKUP_PENDING';
+}
+
+function moveUnpicked(state: MockState, task: Delivery, status: 'CANCELLED' | 'EXPIRED', now: string) {
+  const { request, stock, bundle } = taskParts(state, task);
+  stock.reserved -= task.quantity;
+  stock.available += task.quantity;
+  stock.updatedAt = now;
+  bundle.status = 'AVAILABLE';
+  bundle.updatedAt = now;
+  task.status = status;
+  task.remainingQuantity = 0;
+  task.updatedAt = now;
+  updateRequestTotals(request, -task.quantity, 0, now);
+}
+
+function dispatchState(): MockState {
+  const state = readState();
+  const now = new Date().toISOString();
+  const due = state.deliveries?.filter((task) => unpicked(task) && task.expiresAt <= now) ?? [];
+  due.forEach((task) => moveUnpicked(state, task, 'EXPIRED', now));
+  if (due.length) writeState(state);
+  return state;
+}
+
+function getTask(state: MockState, id: string, actorId: string, shelterId?: string): Delivery {
+  const task = state.deliveries?.find((item) => item.deliveryId === id);
+  if (!task) throw new ApiClientError('Delivery not found.', 404, 'NOT_FOUND');
+  if (shelterId ? task.shelterId !== shelterId : task.volunteerId !== actorId) {
+    throw new ApiClientError('You cannot update this delivery.', 403, 'FORBIDDEN');
+  }
+  return task;
+}
+
+function reservationView(task: Delivery, status: ReservationStatus): Reservation {
+  return { ...task, status };
+}
+
 export const mockStore = {
   reset(): void {
     const fresh = createInitialState();
@@ -437,9 +517,9 @@ export const mockStore = {
       updatedAt: now,
     };
 
-    if (current.available + payload.delta < 0) {
+    if (availableLoose(state, centerId, payload.itemType) + payload.delta < 0) {
       throw new ApiClientError(
-        'Available inventory cannot drop below zero.',
+        'The adjustment exceeds unbundled available inventory.',
         409,
         'INSUFFICIENT_INVENTORY',
       );
@@ -464,9 +544,9 @@ export const mockStore = {
       throw new ApiClientError('Centre not found.', 404, 'NOT_FOUND');
     }
     const stock = centre.inventory?.[payload.itemType as ItemType];
-    if (!stock || stock.available < payload.quantity) {
+    if (!stock || availableLoose(state, payload.centerId, payload.itemType) < payload.quantity) {
       throw new ApiClientError(
-        `Only ${stock?.available ?? 0} ${payload.itemType.toLowerCase()}s available to bundle.`,
+        `Only ${Math.max(0, availableLoose(state, payload.centerId, payload.itemType))} unbundled ${payload.itemType.toLowerCase()}s available to bundle.`,
         409,
         'INSUFFICIENT_INVENTORY',
       );
@@ -545,17 +625,15 @@ export const mockStore = {
     }
 
     if (payload.quantity !== undefined) {
-      if (payload.quantity < req.deliveredQuantity) {
+      if (payload.quantity < req.deliveredQuantity + req.allocatedQuantity) {
         throw new ApiClientError(
-          `Quantity cannot be below already delivered amount (${req.deliveredQuantity}).`,
+          `Quantity cannot be below allocated and delivered units (${req.deliveredQuantity + req.allocatedQuantity}).`,
           422,
           'INVALID_TRANSITION',
         );
       }
       req.quantity = payload.quantity;
-      if (req.allocatedQuantity > req.quantity) {
-        req.allocatedQuantity = req.quantity;
-      }
+      updateRequestTotals(req, 0, 0, new Date().toISOString());
     }
     if (payload.urgency !== undefined) req.urgency = payload.urgency;
     if (payload.notes !== undefined) req.notes = payload.notes;
@@ -570,9 +648,175 @@ export const mockStore = {
     if (!req) {
       throw new ApiClientError('Request not found.', 404, 'NOT_FOUND');
     }
+    if (req.allocatedQuantity > 0 || req.status === 'FULFILLED') {
+      throw new ApiClientError('Release allocations before cancelling this request.', 409, 'STATE_CONFLICT');
+    }
     req.status = 'CANCELLED';
     req.updatedAt = new Date().toISOString();
     writeState(state);
     return req;
   },
+
+  getVolunteer(): VolunteerProfile {
+    return demoVolunteer(dispatchState());
+  },
+
+  setAvailability(status: 'AVAILABLE' | 'OFFLINE'): VolunteerProfile {
+    const state = dispatchState();
+    state.volunteer = { ...demoVolunteer(state), status };
+    writeState(state);
+    return state.volunteer;
+  },
+
+  getOffers(actorId: string): TaskOffer[] {
+    const state = dispatchState();
+    const profile = demoVolunteer(state);
+    if (profile.status !== 'AVAILABLE' || state.deliveries?.some((task) =>
+      task.volunteerId === actorId && (unpicked(task) || task.status === 'IN_TRANSIT'))) return [];
+
+    return state.requests.filter((request) => ['OPEN', 'PARTIALLY_ALLOCATED'].includes(request.status)).flatMap((request) => {
+      const maxQuantity = Math.min(profile.capacityUnits, request.quantity - request.allocatedQuantity - request.deliveredQuantity);
+      return state.centres.flatMap((centre) => {
+        const bundle = state.bundles.filter((item) => item.centerId === centre.centerId && item.itemType === request.itemType &&
+          item.status === 'AVAILABLE' && item.quantity <= maxQuantity).sort((a, b) => b.quantity - a.quantity)[0];
+        const loose = Math.min(maxQuantity, availableLoose(state, centre.centerId, request.itemType));
+        const useBundle = bundle && bundle.quantity >= loose;
+        const quantity = useBundle ? bundle.quantity : loose;
+        if (quantity <= 0) return [];
+        return [{
+          centerId: centre.centerId, centerName: centre.name, shelterId: request.shelterId,
+          shelterName: request.shelterName ?? request.shelterId, requestId: request.requestId,
+          quantity, itemType: request.itemType, urgency: request.urgency, ...(useBundle && { bundleId: bundle.bundleId }),
+        }];
+      });
+    });
+  },
+
+  claimOffer(offer: TaskOffer, actorId: string, key: string): Reservation {
+    const state = dispatchState();
+    const fingerprint = JSON.stringify([offer.centerId, offer.requestId, offer.itemType, offer.quantity, offer.bundleId]);
+    const replay = state.claimReplays?.[`${actorId}:${key}`];
+    if (replay) {
+      if (replay.fingerprint !== fingerprint) throw new ApiClientError('The claim key was already used.', 409, 'STATE_CONFLICT');
+      return replay.result;
+    }
+    const eligible = this.getOffers(actorId).find((item) => item.centerId === offer.centerId && item.requestId === offer.requestId &&
+      item.itemType === offer.itemType && item.quantity === offer.quantity && item.bundleId === offer.bundleId);
+    if (!eligible) throw new ApiClientError('This pickup is no longer available.', 409, 'INSUFFICIENT_INVENTORY');
+
+    const now = new Date().toISOString();
+    if (!offer.bundleId) {
+      state.bundles.unshift({
+        bundleId: randomId('B'), centerId: offer.centerId, itemType: offer.itemType, quantity: offer.quantity,
+        status: 'RESERVED', qrTokenId: crypto.randomUUID(), createdAt: now, updatedAt: now,
+      });
+    }
+    const task: Delivery = {
+      centerId: offer.centerId, itemType: offer.itemType, quantity: offer.quantity, requestId: offer.requestId,
+      deliveryId: randomId('DL'), reservationId: randomId('RES'), shelterId: eligible.shelterId,
+      volunteerId: actorId, bundleId: offer.bundleId ?? state.bundles[0].bundleId,
+      status: 'ASSIGNED', deliveredQuantity: 0, remainingQuantity: offer.quantity,
+      expiresAt: new Date(Date.parse(now) + 600000).toISOString(), createdAt: now, updatedAt: now,
+    };
+    const { request, stock, bundle } = taskParts(state, task);
+    stock.available -= task.quantity;
+    stock.reserved += task.quantity;
+    stock.updatedAt = now;
+    bundle.status = 'RESERVED';
+    bundle.updatedAt = now;
+    updateRequestTotals(request, task.quantity, 0, now);
+    (state.deliveries ??= []).unshift(task);
+    const result = reservationView(task, 'ACTIVE');
+    (state.claimReplays ??= {})[`${actorId}:${key}`] = { fingerprint, result };
+    writeState(state);
+    return result;
+  },
+
+  listDeliveries(actorId: string, shelterId?: string): Delivery[] {
+    return (dispatchState().deliveries ?? []).filter((task) =>
+      shelterId ? task.shelterId === shelterId && task.pendingReceipt : task.volunteerId === actorId);
+  },
+
+  getDelivery(id: string, actorId: string): Delivery {
+    return getTask(dispatchState(), id, actorId);
+  },
+
+  updateReservation(id: string, actorId: string, operation: 'confirm' | 'cancel'): void {
+    const state = dispatchState();
+    const task = getTask(state, id, actorId);
+    if (!unpicked(task)) throw new ApiClientError('This reservation is no longer active.', 409, 'STATE_CONFLICT');
+    const now = new Date().toISOString();
+    if (operation === 'confirm') {
+      task.status = 'PICKUP_PENDING';
+      task.updatedAt = now;
+    } else moveUnpicked(state, task, 'CANCELLED', now);
+    writeState(state);
+  },
+
+  pickup(id: string, actorId: string, token: string): Delivery {
+    const state = dispatchState();
+    const task = getTask(state, id, actorId);
+    const { stock, bundle } = taskParts(state, task);
+    if (bundle.qrTokenId !== token) throw new ApiClientError('The QR code belongs to another bundle.', 409, 'STATE_CONFLICT');
+    if (task.status === 'IN_TRANSIT' || task.status === 'DELIVERED') {
+      throw new ApiClientError('Pickup has already been recorded.', 409, 'ALREADY_SCANNED');
+    }
+    if (task.status !== 'PICKUP_PENDING') throw new ApiClientError('This delivery is not ready for pickup.', 409, 'STATE_CONFLICT');
+    const now = new Date().toISOString();
+    task.status = 'IN_TRANSIT';
+    task.updatedAt = now;
+    stock.reserved -= task.quantity;
+    stock.pickedUp += task.quantity;
+    stock.updatedAt = now;
+    bundle.status = 'PICKED_UP';
+    bundle.updatedAt = now;
+    writeState(state);
+    return task;
+  },
+
+  completeDelivery(id: string, actorId: string, input: ReceiptInput, key: string, shelterId?: string): Delivery {
+    const state = dispatchState();
+    const task = getTask(state, id, actorId, shelterId);
+    const fingerprint = JSON.stringify(input);
+    const replayKey = `${actorId}:${id}:${key}`;
+    const replay = state.receiptReplays?.[replayKey];
+    if (replay) {
+      if (replay.fingerprint !== fingerprint) throw new ApiClientError('The receipt key was already used.', 409, 'STATE_CONFLICT');
+      return replay.result;
+    }
+    if (task.status !== 'IN_TRANSIT') throw new ApiClientError('This delivery is no longer in transit.', 409, 'STATE_CONFLICT');
+    const now = new Date().toISOString();
+    const quantity = input.deliveredQuantity;
+    if (!Number.isInteger(quantity) || quantity < 0 || quantity > task.remainingQuantity) {
+      throw new ApiClientError('Enter a quantity within the remaining pickup.', 422, 'VALIDATION_ERROR');
+    }
+    if (!shelterId) {
+      if (task.pendingReceipt || quantity === 0) throw new ApiClientError('A positive drop-off without a pending receipt is required.', 409, 'STATE_CONFLICT');
+      task.pendingReceipt = { receiptId: randomId('RC'), reportedAt: now, reportedQuantity: quantity, notes: input.notes };
+    } else {
+      const pending = task.pendingReceipt;
+      if (!pending || input.receiptId !== pending.receiptId) throw new ApiClientError('The pending receipt changed.', 409, 'STATE_CONFLICT');
+      if (quantity > pending.reportedQuantity || (quantity !== pending.reportedQuantity && !input.notes)) {
+        throw new ApiClientError('Confirm the reported quantity or enter a lower quantity and a note.', 422, 'VALIDATION_ERROR');
+      }
+      const { request, stock, bundle } = taskParts(state, task);
+      stock.pickedUp -= quantity;
+      stock.delivered += quantity;
+      stock.updatedAt = now;
+      task.deliveredQuantity += quantity;
+      task.remainingQuantity -= quantity;
+      delete task.pendingReceipt;
+      updateRequestTotals(request, -quantity, quantity, now);
+      if (task.remainingQuantity === 0) {
+        task.status = 'DELIVERED';
+        bundle.status = 'DELIVERED';
+        bundle.updatedAt = now;
+      }
+    }
+    task.updatedAt = now;
+    (state.receiptReplays ??= {})[replayKey] = { fingerprint, result: { ...task } };
+    writeState(state);
+    return task;
+  },
+
 };

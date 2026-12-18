@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
-Description: Blanket Run - Phase 0 dev stack
+Description: Blanket Run - dev stack
 
 Parameters:
   FrontendOrigin:
@@ -137,7 +137,7 @@ Resources:
     Properties:
       CorsConfiguration:
         AllowOrigins: [!Ref FrontendOrigin]
-        AllowMethods: [GET, POST, PATCH, DELETE, OPTIONS]
+        AllowMethods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
         AllowHeaders: [authorization, content-type, idempotency-key]
       Auth:
         DefaultAuthorizer: CognitoJwt
@@ -211,6 +211,43 @@ Resources:
             ApiId: !Ref HttpApi
             Method: ANY
             Path: /api/v1/{proxy+}
+
+  ExpiryFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: cjs
+        Target: es2022
+        EntryPoints: [src/lambdas/expiry.ts]
+    Properties:
+      CodeUri: ../backend/
+      Handler: expiry.handler
+      Timeout: 60
+      ReservedConcurrentExecutions: 1
+      Environment:
+        Variables:
+          DYNAMODB_TABLE: !Ref Table
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+                - dynamodb:DeleteItem
+                - dynamodb:TransactWriteItems
+              Resource: !GetAtt Table.Arn
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !Sub ${Table.Arn}/index/GSI1
+      Events:
+        ReleaseExpiredReservations:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: rate(1 minute)
+            FlexibleTimeWindow:
+              Mode: 'OFF'
 
   WebSocketFunction:
     Type: AWS::Serverless::Function

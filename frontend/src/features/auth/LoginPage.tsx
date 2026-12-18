@@ -213,8 +213,8 @@ export function LoginPage() {
           </div>
 
           <p className="mt-6 text-[11px] text-slate-500">
-            Authorization is always enforced on the backend. Role switching in
-            demo mode is only for Phase 0 UI navigation.
+            Live requests are authorized by the backend. Demo changes
+            stay in this tab.
           </p>
         </div>
       </div>

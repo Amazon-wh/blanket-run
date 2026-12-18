@@ -268,9 +268,7 @@ and define how they affect the aggregate.
 }
 ```
 
-Store expiry as an ISO timestamp for business logic and optionally a
-Unix epoch number for DynamoDB TTL. TTL deletion is asynchronous. It is
-cleanup, not a reservation scheduler.
+Store expiry as an ISO timestamp and index both ACTIVE and CONFIRMED reservations until pickup. EventBridge Scheduler runs the expiry worker every minute. Reservation records are retained as transaction history.
 
 ## 5. State machines
 
@@ -302,9 +300,7 @@ ACTIVE
   └──> EXPIRED
 ```
 
-Define whether `CONFIRMED` means the volunteer accepted the task or
-confirmed physical pickup. Prefer separate reservation and delivery
-states so these meanings are not conflated.
+`CONFIRMED` means the volunteer accepted the task. Both ACTIVE and CONFIRMED reservations can expire or be cancelled before physical pickup.
 
 ### 5.3 Request lifecycle
 
@@ -423,9 +419,9 @@ periodically finds reservations due for expiry.
 For each candidate:
 
 1.  Read the reservation.
-2.  Verify `status = ACTIVE` and `expiresAt <= now`.
+2.  Verify the reservation is ACTIVE or CONFIRMED and `expiresAt <= now`.
 3.  Execute a transaction:
-    -   Conditionally change reservation from `ACTIVE` to `EXPIRED`.
+    -   Conditionally change the unpicked reservation to `EXPIRED`.
     -   Decrease `reserved`.
     -   Increase `available`.
 4.  If the condition fails, another operation already changed the
@@ -1022,10 +1018,7 @@ defines the stack in `infrastructure/template.yaml`.
 The Phase 0 development commands, required parameters, resource checks,
 and cautious cleanup procedure are in
 [Track D Phase 0 infrastructure](./docs/PHASE0_INFRASTRUCTURE.md).
-Deployment is an explicit operator action. The current Phase 0 template
-does not yet define expiry workers, event consumers, SQS/DLQs, or
-reservation-release workflows; do not treat those later-phase features
-as deployed.
+Deployment is an explicit operator action. The SAM template includes the Phase 2 expiry worker and its one-minute EventBridge Scheduler invocation. Deploy the updated stack to enable scheduled release in AWS.
 
 ### Operational considerations
 
@@ -1166,7 +1159,7 @@ Keep this section updated when implementation choices are finalized:
   GSIs                 GSI1 / GSI2 / GSI3          SAM/local schema defined; live access verification pending
   File storage         Private S3 bucket           Dev stack deployed; resource verification pending
   Realtime             API Gateway WebSocket       Placeholder only; auth/broadcast deferred
-  Reservation expiry   EventBridge + Lambda        Deferred to Phase 2
+  Reservation expiry   EventBridge + Lambda        Implemented in SAM and backend
   Routing              Amazon Location Service     TODO
   Deployment           Amplify + API Gateway       Dev stack deployed; live API and Amplify verification pending
   Demand prediction    Optional SageMaker AI       TODO

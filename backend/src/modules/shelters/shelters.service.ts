@@ -8,8 +8,10 @@ import {
   type RequestUrgency,
 } from '../../types/common.types';
 import { ApiError } from '../../utils/ApiError';
+import { nextTimestamp } from '../../utils/timestamps';
 import { encodeGeohash } from '../../utils/geohash';
 import { decodeCursor, encodeCursor } from '../../utils/pagination';
+import { isOpenForAllocation, statusFromRequestTotals } from './request-status';
 import { SheltersRepository } from './shelters.repository';
 import type {
   CancelRequestInput,
@@ -21,7 +23,6 @@ import type {
   UpdateRequestInput,
 } from './shelters.types';
 
-const OPEN_INDEX_STATUSES: readonly RequestStatus[] = ['OPEN', 'PARTIALLY_ALLOCATED'];
 const NON_EDITABLE_STATUSES: readonly RequestStatus[] = ['CANCELLED', 'FULFILLED'];
 
 interface OpenRequestsCursor {
@@ -159,6 +160,23 @@ export class SheltersService {
     return record;
   }
 
+  async getRequest(user: AuthenticatedUser, requestId: string) {
+    const request = await this.repo.getRequestById(requestId);
+    if (!request) throw ApiError.notFound('Shelter request not found');
+    await this.getShelterById(user, request.shelterId);
+    return request;
+  }
+
+  async listShelterRequests(user: AuthenticatedUser, shelterId: string, limit: number, cursor?: string) {
+    await this.getShelterById(user, shelterId);
+    const key = decodeCursor<Record<string, unknown>>(cursor);
+    if (key && (key.PK !== `SHELTER#${shelterId}` || typeof key.SK !== 'string' || !key.SK.startsWith('REQUEST#'))) {
+      throw ApiError.badRequest('Invalid shelter request cursor');
+    }
+    const page = await this.repo.listShelterRequests(shelterId, limit, key);
+    return { data: page.items, nextCursor: encodeCursor(page.lastEvaluatedKey) };
+  }
+
   async listOpenRequests(params: {
     limit: number;
     cursor?: string;
@@ -281,8 +299,9 @@ export class SheltersService {
     const nextUrgency = input.urgency ?? existing.urgency;
     const nextNotes = input.notes !== undefined ? input.notes : existing.notes;
     const nextItemTypes = nextItems.map((i) => i.itemType);
-    const now = new Date().toISOString();
-    const keepInOpenIndex = OPEN_INDEX_STATUSES.includes(existing.status);
+    const now = nextTimestamp(existing.updatedAt, new Date().toISOString());
+    const status = input.items ? statusFromRequestTotals(nextItems, existing.status) : existing.status;
+    const keepInOpenIndex = isOpenForAllocation(status);
 
     try {
       await this.repo.updateRequest({
@@ -290,6 +309,7 @@ export class SheltersService {
         requestId: existing.requestId,
         expectedStatus: existing.status,
         expectedUpdatedAt: existing.updatedAt,
+        status,
         items: nextItems,
         itemTypes: nextItemTypes,
         urgency: nextUrgency,
@@ -310,6 +330,7 @@ export class SheltersService {
 
     return {
       ...existing,
+      status,
       items: nextItems,
       itemTypes: nextItemTypes,
       urgency: nextUrgency,
@@ -342,13 +363,17 @@ export class SheltersService {
       );
     }
 
-    const now = new Date().toISOString();
+    if (existing.items.some((item) => item.allocatedQuantity > 0)) {
+      throw ApiError.conflict('Release outstanding allocations before cancelling this request', 'STATE_CONFLICT');
+    }
+    const now = nextTimestamp(existing.updatedAt, new Date().toISOString());
 
     try {
       await this.repo.cancelRequest({
         shelterId: existing.shelterId,
         requestId: existing.requestId,
         expectedStatus: existing.status,
+        expectedUpdatedAt: existing.updatedAt,
         cancelledBy: user.userId,
         cancelledAt: now,
         reason: input.reason,

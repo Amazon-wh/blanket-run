@@ -10,6 +10,7 @@ import type {
   Donation,
   InventoryAggregate,
   ShelterRequest,
+  GeoPoint,
   UpdateRequestPayload,
   UploadUrlRequest,
   UploadUrlResponse,
@@ -296,13 +297,18 @@ export async function createShelterRequest(
   return requestView(data);
 }
 
-export async function listOpenRequests(
+export async function registerShelter(input: GeoPoint & { name: string; location: string }): Promise<string> {
+  const { data } = await apiClient.post<Envelope<{ shelterId: string }>>('/shelters', input);
+  return data.shelterId;
+}
+
+export async function listShelterRequests(
+  shelterId: string,
   ctx: ServiceContext,
 ): Promise<ShelterRequest[]> {
-  if (ctx.useMock) {
-    return mockStore.listRequests();
-  }
-  return (await listAll<LiveRequest>('/requests/open')).map(requestView);
+  if (!shelterId) return [];
+  if (ctx.useMock) return mockStore.listRequests().filter((request) => request.shelterId === shelterId);
+  return (await listAll<LiveRequest>(`/shelters/${encodeURIComponent(shelterId)}/requests`)).map(requestView);
 }
 
 export async function getRequestById(
@@ -312,9 +318,8 @@ export async function getRequestById(
   if (ctx.useMock) {
     return mockStore.getRequest(requestId);
   }
-  const request = (await listOpenRequests(ctx)).find((item) => item.requestId === requestId);
-  if (!request) throw new ApiClientError('Open request not found.', 404, 'NOT_FOUND');
-  return request;
+  const { data } = await apiClient.get<Envelope<LiveRequest>>(`/requests/${encodeURIComponent(requestId)}`);
+  return requestView(data);
 }
 
 export async function updateShelterRequest(
