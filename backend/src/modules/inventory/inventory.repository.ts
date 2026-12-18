@@ -89,11 +89,39 @@ export class InventoryRepository {
       itemType: item.itemType as ItemType,
       totalReceived: Number(item.totalReceived ?? 0),
       available: Number(item.available ?? 0),
+      ...(item.bundledQuantity !== undefined
+        ? { bundledQuantity: Number(item.bundledQuantity) }
+        : {}),
       reserved: Number(item.reserved ?? 0),
       pickedUp: Number(item.pickedUp ?? 0),
       delivered: Number(item.delivered ?? 0),
       updatedAt: String(item.updatedAt ?? ''),
     }));
+  }
+
+  async getCentreStockItem(
+    centerId: string,
+    itemType: ItemType,
+  ): Promise<CentreStockItem | null> {
+    const item = await this.db.getItem<Record<string, unknown>>(
+      KeyBuilder.centreStock(centerId, itemType),
+    );
+    if (!item) {
+      return null;
+    }
+    return {
+      centerId: String(item.centerId ?? centerId),
+      itemType: (item.itemType as ItemType) ?? itemType,
+      totalReceived: Number(item.totalReceived ?? 0),
+      available: Number(item.available ?? 0),
+      ...(item.bundledQuantity !== undefined
+        ? { bundledQuantity: Number(item.bundledQuantity) }
+        : {}),
+      reserved: Number(item.reserved ?? 0),
+      pickedUp: Number(item.pickedUp ?? 0),
+      delivered: Number(item.delivered ?? 0),
+      updatedAt: String(item.updatedAt ?? ''),
+    };
   }
 
   async getCentreMovements(centerId: string, limit = 50): Promise<StockMovementRecord[]> {
@@ -161,6 +189,7 @@ export class InventoryRepository {
             'itemType = if_not_exists(itemType, :itemType), ' +
             'totalReceived = if_not_exists(totalReceived, :zero) + :q, ' +
             'available = if_not_exists(available, :zero) + :q, ' +
+            'bundledQuantity = if_not_exists(bundledQuantity, :zero), ' +
             'reserved = if_not_exists(reserved, :zero), ' +
             'pickedUp = if_not_exists(pickedUp, :zero), ' +
             'delivered = if_not_exists(delivered, :zero), ' +

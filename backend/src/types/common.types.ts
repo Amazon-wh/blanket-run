@@ -58,6 +58,15 @@ export type VolunteerAvailability = (typeof VOLUNTEER_AVAILABILITY)[number];
 export const VEHICLE_TYPES = ['FOOT', 'BICYCLE', 'MOTORCYCLE', 'CAR', 'VAN', 'TRUCK'] as const;
 export type VehicleType = (typeof VEHICLE_TYPES)[number];
 
+export const BUNDLE_STATUSES = [
+  'AVAILABLE',
+  'RESERVED',
+  'PICKED_UP',
+  'DELIVERED',
+  'CANCELLED',
+] as const;
+export type BundleStatus = (typeof BUNDLE_STATUSES)[number];
+
 export interface GeoPoint {
   latitude: number;
   longitude: number;

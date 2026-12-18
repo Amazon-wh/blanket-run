@@ -72,7 +72,9 @@ describe('Inventory Module Integration Tests', () => {
   });
 
   it('prevents duplicate stock addition for the same sourceId and preserves invariant', async () => {
-    const opToken = await harness.signToken('CENTRE_OPERATOR', 'op-1');
+    const opToken = await harness.signToken('CENTRE_OPERATOR', 'op-1', {
+      'custom:centerId': 'C101',
+    });
     const payload = {
       itemType: 'JACKET',
       quantity: 12,
@@ -139,6 +141,47 @@ describe('Inventory Module Integration Tests', () => {
         reason: 'Cross-centre attempt',
       });
     expect(wrongOpRes.status).toBe(403);
+  });
+
+  it('rejects CENTRE_OPERATOR without explicit membership or centre claim and allows ADMIN', async () => {
+    harness.db.seedItem({
+      PK: 'CENTER#C202',
+      SK: 'PROFILE',
+      centerId: 'C202',
+      status: 'ACTIVE',
+    });
+
+    const unlinkedOpToken = await harness.signToken('CENTRE_OPERATOR', 'op-unlinked');
+    const adminToken = await harness.signToken('ADMIN', 'admin-1');
+
+    const unlinkedGet = await request(harness.app)
+      .get('/api/v1/centres/C202/inventory')
+      .set('Authorization', `Bearer ${unlinkedOpToken}`);
+    expect(unlinkedGet.status).toBe(403);
+
+    const unlinkedPost = await request(harness.app)
+      .post('/api/v1/centres/C202/stock')
+      .set('Authorization', `Bearer ${unlinkedOpToken}`)
+      .send({
+        itemType: 'BLANKET',
+        quantity: 5,
+        sourceType: 'ADJUSTMENT',
+        sourceId: 'ADJ-UNLINKED',
+        reason: 'Should be rejected without membership',
+      });
+    expect(unlinkedPost.status).toBe(403);
+
+    const adminPost = await request(harness.app)
+      .post('/api/v1/centres/C202/stock')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        itemType: 'BLANKET',
+        quantity: 5,
+        sourceType: 'ADJUSTMENT',
+        sourceId: 'ADJ-ADMIN',
+        reason: 'Admin override',
+      });
+    expect(adminPost.status).toBe(201);
   });
 
   it('rolls back completely on failed transaction without leaving partial stock or movement updates', async () => {

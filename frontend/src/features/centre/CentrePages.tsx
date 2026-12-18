@@ -511,6 +511,10 @@ export function CentreInventoryPage() {
     e.preventDefault();
     setError(null);
     setNotice(null);
+    if (!centerId) {
+      setError('Select a collection centre first.');
+      return;
+    }
     if (delta === 0) {
       setError('Adjustment delta cannot be 0.');
       return;
@@ -727,6 +731,7 @@ export function CentreBundlesPage() {
   const [quantity, setQuantity] = useState(15);
   const [donationId, setDonationId] = useState('');
   const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -738,6 +743,7 @@ export function CentreBundlesPage() {
 
   const loadBundles = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       const serviceCtx = {
         useMock,
@@ -746,7 +752,7 @@ export function CentreBundlesPage() {
       };
       const [centreList, bundleList] = await Promise.all([
         listCentres(serviceCtx),
-        listCentreBundles(centerId, serviceCtx),
+        centerId ? listCentreBundles(centerId, serviceCtx) : Promise.resolve([]),
       ]);
       setCentres(centreList);
       if (!centerId && centreList[0]) setCenterId(centreList[0].centerId);
@@ -770,7 +776,16 @@ export function CentreBundlesPage() {
     e.preventDefault();
     setError(null);
     setNotice(null);
+    if (!centerId) {
+      setError('Select a collection centre first.');
+      return;
+    }
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10000) {
+      setError('Bundle quantity must be a whole number between 1 and 10000.');
+      return;
+    }
 
+    setSubmitting(true);
     try {
       const created = await createBundle(
         {
@@ -792,13 +807,14 @@ export function CentreBundlesPage() {
           ? `[${err.code}] ${err.message}`
           : 'Unable to create bundle.',
       );
+    } finally {
+      setSubmitting(false);
     }
   };
 
   return (
     <div className="space-y-6">
       <DataModeBanner useMock={useMock} />
-      {!useMock && <p>QR bundles are available in demo mode.</p>}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -878,9 +894,10 @@ export function CentreBundlesPage() {
           </div>
           <button
             type="submit"
-            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+            disabled={submitting || !centerId}
+            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
           >
-            Generate Bundle &amp; QR
+            {submitting ? 'Generating...' : 'Generate Bundle & QR'}
           </button>
         </div>
 

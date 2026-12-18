@@ -1,5 +1,6 @@
+import { PutObjectCommand } from '@aws-sdk/client-s3';
 import request from 'supertest';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestHarness, type TestHarness } from '../helpers/testApp';
 
 describe('Donations Module Integration Tests', () => {
@@ -11,6 +12,9 @@ describe('Donations Module Integration Tests', () => {
 
   beforeEach(() => {
     harness.db.clear();
+    harness.s3Objects.clear();
+    harness.s3Tags.clear();
+    harness.missingS3Keys.clear();
   });
 
   it('allows DONOR to create a valid donation and list own donations', async () => {
@@ -35,6 +39,7 @@ describe('Donations Module Integration Tests', () => {
     expect(createRes.body.data.donorId).toBe('donor-1');
     expect(createRes.body.data.status).toBe('CREATED');
     expect(createRes.body.data.donationId).toBeTruthy();
+    expect(harness.s3Tags.get('donations/donor-1/bag1.jpg')).toBe('attached');
 
     const myRes = await request(harness.app)
       .get('/api/v1/donations/my')
@@ -167,7 +172,9 @@ describe('Donations Module Integration Tests', () => {
 
   it('rejects duplicate verification and prevents concurrent verification from adding stock twice', async () => {
     const donorToken = await harness.signToken('DONOR', 'donor-1');
-    const operatorToken = await harness.signToken('CENTRE_OPERATOR', 'op-1');
+    const operatorToken = await harness.signToken('CENTRE_OPERATOR', 'op-1', {
+      'custom:centerId': 'C101',
+    });
 
     const createRes = await request(harness.app)
       .post('/api/v1/donations')
@@ -219,7 +226,9 @@ describe('Donations Module Integration Tests', () => {
 
   it('handles partial acceptance and full rejection cleanly and rejects invalid state transitions with 409', async () => {
     const donorToken = await harness.signToken('DONOR', 'donor-1');
-    const operatorToken = await harness.signToken('CENTRE_OPERATOR', 'op-1');
+    const operatorToken = await harness.signToken('CENTRE_OPERATOR', 'op-1', {
+      'custom:centerId': 'C101',
+    });
 
     // Partial acceptance
     const d1 = await request(harness.app)
@@ -285,7 +294,9 @@ describe('Donations Module Integration Tests', () => {
   it('enforces role-based donation status transitions across the lifecycle', async () => {
     const donorToken = await harness.signToken('DONOR', 'donor-1');
     const volunteerToken = await harness.signToken('VOLUNTEER', 'vol-1');
-    const operatorToken = await harness.signToken('CENTRE_OPERATOR', 'op-1');
+    const operatorToken = await harness.signToken('CENTRE_OPERATOR', 'op-1', {
+      'custom:centerId': 'C101',
+    });
 
     const created = await request(harness.app)
       .post('/api/v1/donations')
@@ -319,5 +330,182 @@ describe('Donations Module Integration Tests', () => {
       .send({ status: 'COLLECTED' });
     expect(collected.status).toBe(200);
     expect(collected.body.data.status).toBe('COLLECTED');
+  });
+
+  it('rejects cross-donor S3 objectKey references and path traversal in donation photos', async () => {
+    const donor1 = await harness.signToken('DONOR', 'donor-1');
+
+    const crossDonor = await request(harness.app)
+      .post('/api/v1/donations')
+      .set('Authorization', `Bearer ${donor1}`)
+      .send({
+        items: [{ itemType: 'BLANKET', quantity: 3, condition: 'GOOD' }],
+        fulfilmentMethod: 'DROP_OFF',
+        photos: [{ objectKey: 'donations/donor-2/other-photo.jpg' }],
+      });
+    expect(crossDonor.status).toBe(403);
+    expect(crossDonor.body.error.code).toBe('FORBIDDEN');
+
+    const traversal = await request(harness.app)
+      .post('/api/v1/donations')
+      .set('Authorization', `Bearer ${donor1}`)
+      .send({
+        items: [{ itemType: 'BLANKET', quantity: 3, condition: 'GOOD' }],
+        fulfilmentMethod: 'DROP_OFF',
+        photos: [{ objectKey: 'donations/donor-1/../donor-2/other-photo.jpg' }],
+      });
+    expect(traversal.status).toBe(403);
+    expect(traversal.body.error.code).toBe('FORBIDDEN');
+
+    const listRes = await request(harness.app)
+      .get('/api/v1/donations/my')
+      .set('Authorization', `Bearer ${donor1}`);
+    expect(listRes.status).toBe(200);
+    expect(listRes.body.data).toHaveLength(0);
+  });
+
+  it('rejects attaching non-existent S3 photo objects before persisting donation', async () => {
+    const donor1 = await harness.signToken('DONOR', 'donor-1');
+    harness.missingS3Keys.add('donations/donor-1/missing.jpg');
+
+    const res = await request(harness.app)
+      .post('/api/v1/donations')
+      .set('Authorization', `Bearer ${donor1}`)
+      .send({
+        items: [{ itemType: 'BLANKET', quantity: 2, condition: 'NEW' }],
+        fulfilmentMethod: 'DROP_OFF',
+        photos: [{ objectKey: 'donations/donor-1/missing.jpg' }],
+      });
+
+    expect(res.status).toBe(422);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+
+    const myRes = await request(harness.app)
+      .get('/api/v1/donations/my')
+      .set('Authorization', `Bearer ${donor1}`);
+    expect(myRes.body.data).toHaveLength(0);
+  });
+
+  it('rolls back attached tags if a second photo fails or if DynamoDB persistence fails', async () => {
+    const donor1 = await harness.signToken('DONOR', 'donor-1');
+    const key1 = 'donations/donor-1/photo-1.jpg';
+    const key2 = 'donations/donor-1/photo-2.jpg';
+
+    // Simulate both uploaded as pending
+    await harness.s3Client.send(
+      new PutObjectCommand({
+        Bucket: 'blanket-run-test-uploads',
+        Key: key1,
+        Tagging: 'upload-status=pending',
+        IfNoneMatch: '*',
+        Body: Buffer.from('img1'),
+      }),
+    );
+    harness.missingS3Keys.add(key2);
+
+    // Case 1: Failure on the second photo reverts key1 back to pending
+    const secondFails = await request(harness.app)
+      .post('/api/v1/donations')
+      .set('Authorization', `Bearer ${donor1}`)
+      .send({
+        items: [{ itemType: 'BLANKET', quantity: 2, condition: 'NEW' }],
+        fulfilmentMethod: 'DROP_OFF',
+        photos: [{ objectKey: key1 }, { objectKey: key2 }],
+      });
+
+    expect(secondFails.status).toBe(422);
+    expect(harness.s3Tags.get(key1)).toBe('pending');
+    expect((await request(harness.app).get('/api/v1/donations/my').set('Authorization', `Bearer ${donor1}`)).body.data).toHaveLength(0);
+
+    // Case 2: Both S3 keys exist, but DynamoDB transactWrite fails -> both revert to pending
+    harness.missingS3Keys.delete(key2);
+    await harness.s3Client.send(
+      new PutObjectCommand({
+        Bucket: 'blanket-run-test-uploads',
+        Key: key2,
+        Tagging: 'upload-status=pending',
+        IfNoneMatch: '*',
+        Body: Buffer.from('img2'),
+      }),
+    );
+
+    const dbSpy = vi
+      .spyOn(harness.db, 'transactWrite')
+      .mockRejectedValueOnce(new Error('Simulated DynamoDB write failure'));
+
+    try {
+      const dbFailRes = await request(harness.app)
+        .post('/api/v1/donations')
+        .set('Authorization', `Bearer ${donor1}`)
+        .send({
+          items: [{ itemType: 'BLANKET', quantity: 2, condition: 'NEW' }],
+          fulfilmentMethod: 'DROP_OFF',
+          photos: [{ objectKey: key1 }, { objectKey: key2 }],
+        });
+      expect(dbFailRes.status).toBe(500);
+      expect(harness.s3Tags.get(key1)).toBe('pending');
+      expect(harness.s3Tags.get(key2)).toBe('pending');
+    } finally {
+      dbSpy.mockRestore();
+    }
+  });
+
+  it('transitions tag from pending to attached and rejects re-upload overwrite attempts with If-None-Match', async () => {
+    const donor1 = await harness.signToken('DONOR', 'donor-1');
+
+    const urlRes = await request(harness.app)
+      .post('/api/v1/donations/upload-url')
+      .set('Authorization', `Bearer ${donor1}`)
+      .send({ contentType: 'image/jpeg', fileSizeBytes: 512 });
+
+    expect(urlRes.status).toBe(201);
+    const { objectKey, requiredHeaders } = urlRes.body.data as {
+      objectKey: string;
+      requiredHeaders: Record<string, string>;
+    };
+    expect(requiredHeaders['if-none-match']).toBe('*');
+    expect(requiredHeaders['x-amz-tagging']).toBe('upload-status=pending');
+
+    // Initial upload succeeds as pending
+    await harness.s3Client.send(
+      new PutObjectCommand({
+        Bucket: 'blanket-run-test-uploads',
+        Key: objectKey,
+        ContentType: 'image/jpeg',
+        ContentLength: 512,
+        Tagging: requiredHeaders['x-amz-tagging'],
+        IfNoneMatch: requiredHeaders['if-none-match'],
+        Body: Buffer.alloc(512, 1),
+      }),
+    );
+    expect(harness.s3Tags.get(objectKey)).toBe('pending');
+
+    // Attach to donation -> transitions to attached
+    const createRes = await request(harness.app)
+      .post('/api/v1/donations')
+      .set('Authorization', `Bearer ${donor1}`)
+      .send({
+        items: [{ itemType: 'BLANKET', quantity: 4, condition: 'GOOD' }],
+        fulfilmentMethod: 'DROP_OFF',
+        photos: [{ objectKey }],
+      });
+    expect(createRes.status).toBe(201);
+    expect(harness.s3Tags.get(objectKey)).toBe('attached');
+
+    // Re-PUT attempt using still-valid presigned parameters fails with PreconditionFailed and preserves attached tag
+    await expect(
+      harness.s3Client.send(
+        new PutObjectCommand({
+          Bucket: 'blanket-run-test-uploads',
+          Key: objectKey,
+          ContentType: 'image/jpeg',
+          ContentLength: 512,
+          Tagging: requiredHeaders['x-amz-tagging'],
+          IfNoneMatch: requiredHeaders['if-none-match'],
+          Body: Buffer.alloc(512, 2),
+        }),
+      ),
+    ).rejects.toMatchObject({ name: 'PreconditionFailed' });
+    expect(harness.s3Tags.get(objectKey)).toBe('attached');
   });
 });

@@ -14,15 +14,28 @@ import {
   verifyDonationSchema,
 } from './donations.schemas';
 import { DonationsService } from './donations.service';
+import { createUploadUrlSchema } from './uploads.schemas';
+import { DonationUploadService } from './uploads.service';
 
 export function createDonationsRouter(
   tokenVerifier?: TokenVerifier,
   donationsService?: DonationsService,
+  uploadService?: DonationUploadService,
 ): Router {
   const router = Router();
+  const activeUploadService = uploadService ?? new DonationUploadService();
   const service =
-    donationsService ?? new DonationsService(new DonationsRepository(), new InventoryService());
-  const controller = new DonationsController(service);
+    donationsService ??
+    new DonationsService(new DonationsRepository(), new InventoryService(), activeUploadService);
+  const controller = new DonationsController(service, activeUploadService);
+
+  router.post(
+    '/upload-url',
+    authenticate(tokenVerifier),
+    authorize('DONOR'),
+    validate({ body: createUploadUrlSchema }),
+    asyncHandler(controller.createUploadUrl),
+  );
 
   router.post(
     '/',
