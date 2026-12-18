@@ -2,6 +2,7 @@ import cors from 'cors';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
 import { getEnv } from './config/env';
+import type { DynamoRepository } from './config/dynamodb';
 import { errorHandler } from './middleware/errorHandler';
 import { notFoundMiddleware } from './middleware/notFound';
 import { requestIdMiddleware } from './middleware/requestId';
@@ -11,6 +12,7 @@ import { ApiError } from './utils/ApiError';
 
 export interface CreateAppOptions {
   tokenVerifier?: TokenVerifier;
+  dynamoRepository?: DynamoRepository;
   /**
    * Hook intended solely for automated tests to mount temporary routes
    * for exercising middleware (e.g. authorize, validate, errorHandler)
@@ -56,7 +58,13 @@ export function createApp(options?: CreateAppOptions): Express {
   app.use(express.json({ limit: '100kb' }));
   app.use(express.urlencoded({ extended: false, limit: '100kb' }));
 
-  app.use('/api/v1', createApiRouter({ tokenVerifier: options?.tokenVerifier }));
+  app.use(
+    '/api/v1',
+    createApiRouter({
+      tokenVerifier: options?.tokenVerifier,
+      dynamoRepository: options?.dynamoRepository,
+    }),
+  );
 
   if (options?.mountExtraRoutes) {
     options.mountExtraRoutes(app);

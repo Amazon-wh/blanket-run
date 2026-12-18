@@ -42,7 +42,10 @@ function createApp(options) {
     app.use(requestId_1.requestIdMiddleware);
     app.use(express_1.default.json({ limit: '100kb' }));
     app.use(express_1.default.urlencoded({ extended: false, limit: '100kb' }));
-    app.use('/api/v1', (0, routes_1.createApiRouter)({ tokenVerifier: options?.tokenVerifier }));
+    app.use('/api/v1', (0, routes_1.createApiRouter)({
+        tokenVerifier: options?.tokenVerifier,
+        dynamoRepository: options?.dynamoRepository,
+    }));
     if (options?.mountExtraRoutes) {
         options.mountExtraRoutes(app);
     }

@@ -35,6 +35,19 @@ export const KeyBuilder = {
     PK: `CENTER#${centreId}`,
     SK: `STOCK#${itemType}`,
   }),
+  stockMovement: (centreId: string, isoTimestamp: string, movementId: string) => ({
+    PK: `CENTER#${centreId}`,
+    SK: `MOVEMENT#${isoTimestamp}#${movementId}`,
+  }),
+  stockSourceGuard: (
+    centreId: string,
+    sourceType: 'DONATION' | 'ADJUSTMENT',
+    sourceId: string,
+    itemType: ItemType,
+  ) => ({
+    PK: `CENTER#${centreId}`,
+    SK: `STOCK_SOURCE#${sourceType}#${sourceId}#${itemType}`,
+  }),
   donation: (donationId: string) => ({ PK: `DONATION#${donationId}`, SK: 'META' }),
   donationEvent: (donationId: string, isoTimestamp: string, eventId: string) => ({
     PK: `DONATION#${donationId}`,
@@ -44,6 +57,10 @@ export const KeyBuilder = {
   shelterRequest: (shelterId: string, requestId: string) => ({
     PK: `SHELTER#${shelterId}`,
     SK: `REQUEST#${requestId}`,
+  }),
+  requestLookup: (requestId: string) => ({
+    PK: `REQUEST#${requestId}`,
+    SK: 'META',
   }),
   volunteer: (volunteerId: string) => ({ PK: `VOLUNTEER#${volunteerId}`, SK: 'PROFILE' }),
   volunteerTask: (volunteerId: string, taskId: string) => ({
@@ -103,6 +120,10 @@ export class DynamoRepository {
   constructor(docClient = getDynamoDocumentClient(), tableName = getTableName()) {
     this.docClient = docClient;
     this.tableName = tableName;
+  }
+
+  getTableName(): string {
+    return this.tableName;
   }
 
   async getItem<T extends Record<string, unknown>>(

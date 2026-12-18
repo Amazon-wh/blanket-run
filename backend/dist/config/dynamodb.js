@@ -21,6 +21,14 @@ exports.KeyBuilder = {
         PK: `CENTER#${centreId}`,
         SK: `STOCK#${itemType}`,
     }),
+    stockMovement: (centreId, isoTimestamp, movementId) => ({
+        PK: `CENTER#${centreId}`,
+        SK: `MOVEMENT#${isoTimestamp}#${movementId}`,
+    }),
+    stockSourceGuard: (centreId, sourceType, sourceId, itemType) => ({
+        PK: `CENTER#${centreId}`,
+        SK: `STOCK_SOURCE#${sourceType}#${sourceId}#${itemType}`,
+    }),
     donation: (donationId) => ({ PK: `DONATION#${donationId}`, SK: 'META' }),
     donationEvent: (donationId, isoTimestamp, eventId) => ({
         PK: `DONATION#${donationId}`,
@@ -30,6 +38,10 @@ exports.KeyBuilder = {
     shelterRequest: (shelterId, requestId) => ({
         PK: `SHELTER#${shelterId}`,
         SK: `REQUEST#${requestId}`,
+    }),
+    requestLookup: (requestId) => ({
+        PK: `REQUEST#${requestId}`,
+        SK: 'META',
     }),
     volunteer: (volunteerId) => ({ PK: `VOLUNTEER#${volunteerId}`, SK: 'PROFILE' }),
     volunteerTask: (volunteerId, taskId) => ({
@@ -80,6 +92,9 @@ class DynamoRepository {
     constructor(docClient = getDynamoDocumentClient(), tableName = getTableName()) {
         this.docClient = docClient;
         this.tableName = tableName;
+    }
+    getTableName() {
+        return this.tableName;
     }
     async getItem(key, options) {
         const result = await this.docClient.send(new lib_dynamodb_1.GetCommand({

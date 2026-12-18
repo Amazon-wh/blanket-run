@@ -153,6 +153,14 @@ export class CognitoTokenVerifier implements TokenVerifier {
     const tokenUse = validateTokenUseAndAudience(payload, this.audience, this.clientId);
     const { role, groups } = extractRoleFromClaims(payload);
     const email = typeof payload['email'] === 'string' ? payload['email'] : undefined;
+    const centerId =
+      typeof payload['custom:centerId'] === 'string'
+        ? payload['custom:centerId']
+        : typeof payload['custom:centreId'] === 'string'
+          ? payload['custom:centreId']
+          : undefined;
+    const shelterId =
+      typeof payload['custom:shelterId'] === 'string' ? payload['custom:shelterId'] : undefined;
 
     return {
       userId: payload.sub,
@@ -160,6 +168,8 @@ export class CognitoTokenVerifier implements TokenVerifier {
       email,
       groups,
       tokenUse,
+      ...(centerId ? { centerId } : {}),
+      ...(shelterId ? { shelterId } : {}),
     };
   }
 }

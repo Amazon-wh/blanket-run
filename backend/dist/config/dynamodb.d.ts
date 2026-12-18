@@ -30,6 +30,14 @@ export declare const KeyBuilder: {
         PK: string;
         SK: string;
     };
+    readonly stockMovement: (centreId: string, isoTimestamp: string, movementId: string) => {
+        PK: string;
+        SK: string;
+    };
+    readonly stockSourceGuard: (centreId: string, sourceType: "DONATION" | "ADJUSTMENT", sourceId: string, itemType: ItemType) => {
+        PK: string;
+        SK: string;
+    };
     readonly donation: (donationId: string) => {
         PK: string;
         SK: string;
@@ -43,6 +51,10 @@ export declare const KeyBuilder: {
         SK: string;
     };
     readonly shelterRequest: (shelterId: string, requestId: string) => {
+        PK: string;
+        SK: string;
+    };
+    readonly requestLookup: (requestId: string) => {
         PK: string;
         SK: string;
     };
@@ -79,6 +91,7 @@ export declare class DynamoRepository {
     private readonly docClient;
     private readonly tableName;
     constructor(docClient?: DynamoDBDocumentClient, tableName?: string);
+    getTableName(): string;
     getItem<T extends Record<string, unknown>>(key: {
         PK: string;
         SK: string;
