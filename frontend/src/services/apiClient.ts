@@ -8,6 +8,13 @@ import type {
 const DEFAULT_API_BASE_URL = 'http://localhost:4000/api/v1';
 const TOKEN_STORAGE_KEY = 'blanket_run_auth_token';
 
+type TokenRefresher = () => Promise<string | null>;
+let tokenRefresher: TokenRefresher | null = null;
+
+export function setTokenRefresher(refresher: TokenRefresher | null): void {
+  tokenRefresher = refresher;
+}
+
 export class ApiClientError extends Error {
   public readonly status: number;
   public readonly code: ApiErrorCode;
@@ -86,6 +93,7 @@ async function parseErrorResponse(response: Response): Promise<ApiClientError> {
 export async function apiRequest<T>(
   path: string,
   options: RequestOptions = {},
+  hasRetriedAfterRefresh = false,
 ): Promise<T> {
   const baseUrl = getApiBaseUrl();
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
@@ -121,6 +129,19 @@ export async function apiRequest<T>(
       0,
       'NETWORK_ERROR',
     );
+  }
+
+  if (
+    response.status === 401 &&
+    !hasRetriedAfterRefresh &&
+    options.token === undefined &&
+    tokenRefresher
+  ) {
+    const refreshedToken = await tokenRefresher();
+    if (refreshedToken && refreshedToken !== token) {
+      setStoredAuthToken(refreshedToken);
+      return apiRequest<T>(path, options, true);
+    }
   }
 
   if (!response.ok) {
