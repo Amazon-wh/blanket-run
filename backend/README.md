@@ -62,3 +62,18 @@ Runs Vitest + Supertest unit and integration tests covering environment validati
 
 - AWS infrastructure provisioning (API Gateway HTTP API, Lambda function, DynamoDB `BlanketRun` table + `GSI1`/`GSI2`/`GSI3`, Cognito User Pool + App Client + Groups, IAM execution roles) is owned by **Track D**.
 - Live Cognito JWKS and live DynamoDB connectivity could not be verified in this environment without provisioned AWS resources.
+
+### Phase 1 frontend integration
+
+Use Cognito for live records and the role switcher for the browser-local demo.
+The live centre portal looks up donations by ID. The automatic verification
+queue, photo upload, QR bundles, and stock reductions are available in demo
+mode while their live endpoints are pending. Live stock changes add inventory
+and record an adjustment. Shelter operators need a registered shelter ID for
+request creation. Live request details are available while the request is on
+the open list. The portal displays every line on a multi-item request and
+supports quantity changes for single-item requests.
+
+The backend and SAM use `DYNAMODB_TABLE`, `COGNITO_USER_POOL_ID`, and
+`COGNITO_CLIENT_ID`. Local Phase 0 configurations may still use `TABLE_NAME`,
+`USER_POOL_ID`, and `USER_POOL_CLIENT_ID`. The current names take precedence.

@@ -7,5 +7,7 @@ export interface AuthMeResponse {
     role: UserRole;
     email?: string;
     groups: string[];
+    centerId?: string;
+    shelterId?: string;
   };
 }

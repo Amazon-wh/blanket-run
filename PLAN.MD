@@ -104,6 +104,10 @@ Spend the first **30 minutes** agreeing on these 6 items so nobody gets blocked 
 | **Track D** | • Initialize **AWS SAM (`template.yaml`)** or **Serverless Framework (`serverless.yml`)** defining:<br>  - `BlanketRun` DynamoDB table (`PK`, `SK`, `GSI1`, `GSI2`, `GSI3`)<br>  - Cognito user pool/roles or hosted UI configuration and least-privilege JWT authorizer settings<br>  - Private S3 bucket with narrow CORS for `FRONTEND_ORIGIN`<br>  - `ApiFunction` Lambda + API Gateway HTTP API (`ANY /api/v1/{proxy+}`) and WebSocket routes<br>  - Least-privilege IAM execution role for Lambda → DynamoDB, S3, Location, Scheduler, SQS/SNS, and WebSocket management where required<br>• Deploy initial dev stack (or `sam local`) and prepare Amplify Hosting configuration; create `.env.example`. | Live dev Lambda API Gateway URL, Cognito setup, DynamoDB table, private S3 bucket, `.env.example` |
 
 **Phase 0 Exit Gate:**
+- [x] React app shell, role navigation, typed API client, and local health integration.
+- [x] Express/Lambda entry points, request validation, JWT verification, and role-based access control.
+- [x] Shared API contract document and geohash helpers for adjacent cells and Haversine distance.
+- [x] SAM and Amplify configuration, environment examples, local DynamoDB setup/check commands, and protected readiness endpoint.
 - [ ] `BlanketRun` table + 3 GSIs exist and are reachable from both local `server.ts` and deployed `ApiFunction` Lambda.
 - [ ] Frontend shell loads and successfully calls `GET /api/v1/health` on the API Gateway/Lambda URL (and locally).
 - [ ] Auth token round-trip (`GET /api/v1/auth/me`) works for all 5 roles.
@@ -121,9 +125,15 @@ Spend the first **30 minutes** agreeing on these 6 items so nobody gets blocked 
 | **Track D** | • **S3 Upload Flow:** `POST /donations/upload-url` (validate MIME type, max size, ownership; generate unique S3 key; return short-lived presigned PUT URL).<br>• **Bundles & QR:** `POST /bundles`, `GET /centres/:id/bundles` generating opaque `qrTokenId` (no PII inside QR).<br>• **Seed Script v1:** Seed 3–4 centres, 3–4 shelters, 4–5 volunteers, and initial inventory so Track A & C can test immediately. | Phase 0 S3 + DB |
 
 **Phase 1 Exit Gate:**
+- [x] Donor, centre, and shelter portals are wired to the implemented APIs, with demo role login.
+- [x] Donation create/list/detail and status transitions work through the backend. Verification and rejection are tested, including partial acceptance and atomic inventory updates.
+- [x] Centre listing, inventory reads, audited stock additions, and volunteer availability updates are implemented and tested.
+- [x] Demo intake, verification, stock updates, QR generation, and shelter request creation pass a smoke test.
 - [ ] Donor creates donation with image → Centre verifies → `available` and `totalReceived` increment atomically + QR bundle is created.
-- [ ] Shelter creates a `CRITICAL` request → appears in `GET /requests/open` ordered by priority.
+- [x] Shelter creates a `CRITICAL` request → appears in `GET /requests/open` ordered by priority. Verified by backend integration tests.
 - [ ] `GET /centres/nearby` returns centres across geohash cell boundaries.
+
+Both builds and type checks and all 48 backend tests passed after the repository repair. Photo uploads, the automatic centre donation queue, QR bundles, and stock reductions are available in demo mode. Live Phase 1 acceptance still requires the upload and bundle endpoints, nearby queries, and a backend seed script.
 
 ---
 
@@ -262,7 +272,7 @@ If time gets tight, **cut from the bottom up**—never cut correctness:
 
 - [ ] **P0:** All 5 user roles (`Donor`, `Centre Operator`, `Shelter Operator`, `Volunteer`, `Admin`) complete their core workflows.
 - [ ] **P0:** Donation verification updates inventory atomically and creates a QR bundle.
-- [ ] **P0:** Shelters can create, update, and cancel requests.
+- [x] **P0:** Shelters can create, update, and cancel requests. Verified by backend integration tests.
 - [ ] **P0:** Concurrent reservation claims cannot oversell stock (`409` returned cleanly).
 - [ ] **P0:** Expired reservations release stock at most once.
 - [ ] **P0:** Pickup (`pickedUp`) and delivery (`delivered`) are separate verified transitions.

@@ -8,6 +8,8 @@ export class AuthService {
       role: user.role,
       ...(user.email ? { email: user.email } : {}),
       groups: user.groups,
+      ...(user.centerId ? { centerId: user.centerId } : {}),
+      ...(user.shelterId ? { shelterId: user.shelterId } : {}),
     };
   }
 }

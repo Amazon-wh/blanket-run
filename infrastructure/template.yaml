@@ -122,11 +122,11 @@ Resources:
       Handler: lambda.handler
       Environment:
         Variables:
-          TABLE_NAME: !Ref Table
+          DYNAMODB_TABLE: !Ref Table
           UPLOAD_BUCKET: !Ref UploadBucket
           FRONTEND_ORIGIN: !Ref FrontendOrigin
-          USER_POOL_ID: !Ref UserPool
-          USER_POOL_CLIENT_ID: !Ref UserPoolClient
+          COGNITO_USER_POOL_ID: !Ref UserPool
+          COGNITO_CLIENT_ID: !Ref UserPoolClient
       Policies:
         - Statement:
             - Effect: Allow

@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.json",
+    "dev:db:setup": "tsx src/local/create-table.ts",
+    "dev:db:check": "tsx src/local/check-dynamodb.ts",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
