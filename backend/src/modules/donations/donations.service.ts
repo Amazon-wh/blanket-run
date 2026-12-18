@@ -33,6 +33,14 @@ const VERIFIABLE_STATUSES: readonly DonationStatus[] = [
   'DROPPED_OFF',
 ];
 
+export function canTransitionDonation(from: DonationStatus, to: DonationStatus): boolean {
+  return ALLOWED_STATUS_TRANSITIONS[from].includes(to);
+}
+
+export function canVerifyDonation(status: DonationStatus): boolean {
+  return VERIFIABLE_STATUSES.includes(status);
+}
+
 function aggregateQuantitiesByItemType(
   items: Array<{ itemType: ItemType; quantity: number }>,
 ): Map<ItemType, number> {
@@ -144,8 +152,7 @@ export class DonationsService {
       throw ApiError.notFound('Donation not found');
     }
 
-    const allowedNext = ALLOWED_STATUS_TRANSITIONS[donation.status];
-    if (!allowedNext.includes(input.status)) {
+    if (!canTransitionDonation(donation.status, input.status)) {
       throw ApiError.conflict(
         `Cannot transition donation from ${donation.status} to ${input.status}`,
         'STATE_CONFLICT',
@@ -213,7 +220,7 @@ export class DonationsService {
       throw ApiError.notFound('Donation not found');
     }
 
-    if (!VERIFIABLE_STATUSES.includes(donation.status)) {
+    if (!canVerifyDonation(donation.status)) {
       throw ApiError.conflict(
         `Donation in status ${donation.status} cannot be verified`,
         'STATE_CONFLICT',

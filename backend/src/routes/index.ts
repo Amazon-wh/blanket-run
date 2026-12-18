@@ -14,6 +14,7 @@ import { VolunteersRepository } from '../modules/volunteers/volunteers.repositor
 import { createVolunteersRouter } from '../modules/volunteers/volunteers.routes';
 import { VolunteersService } from '../modules/volunteers/volunteers.service';
 import { authenticate } from '../middleware/authenticate';
+import { createNearbyRouter } from './nearby';
 import { verifyDynamoDbAccess } from '../config/readiness';
 import type { TokenVerifier } from '../services/tokenVerifier';
 
@@ -57,6 +58,7 @@ export function createApiRouter(options?: ApiRouterOptions): Router {
     }
   });
 
+  router.use(createNearbyRouter(options?.tokenVerifier, options?.dynamoRepository));
   router.use('/auth', createAuthRouter(options?.tokenVerifier));
   router.use('/donations', createDonationsRouter(options?.tokenVerifier, donationsService));
   router.use('/centres', createCentresRouter(options?.tokenVerifier, inventoryService));
