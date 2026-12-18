@@ -7,9 +7,9 @@ const envSchema = z.object({
     .enum(['development', 'test', 'production'])
     .default('development'),
 
-   COGNITO_USER_POOL_ID: z.string().optional(),
+  COGNITO_USER_POOL_ID: z.string().optional(),
 
-   COGNITO_CLIENT_ID: z.string().optional(),
+  COGNITO_CLIENT_ID: z.string().optional(),
 
   HOST: z.string().default('0.0.0.0'),
 
@@ -20,6 +20,8 @@ const envSchema = z.object({
   DYNAMODB_TABLE_NAME: z.string().default('BlanketRun'),
 
   DYNAMODB_ENDPOINT: z.string().url().optional(),
+
+  FRONTEND_ORIGINS: z.string().optional().default('http://localhost:5173'),
 });
 
 const parsedEnv = envSchema.safeParse(process.env);
@@ -30,4 +32,10 @@ if (!parsedEnv.success) {
   throw new Error('Environment validation failed');
 }
 
-export const env = parsedEnv.data;
+export const env = {
+  ...parsedEnv.data,
+  FRONTEND_ORIGINS: parsedEnv.data.FRONTEND_ORIGINS
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean),
+};

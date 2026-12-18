@@ -4,7 +4,7 @@ import type { ZodType } from 'zod';
 import { ApiError } from '../utils/ApiError.js';
 
 export function validate(schema: ZodType): RequestHandler {
-  return (req, _res, next) => {
+  return (req, res, next) => {
     const result = schema.safeParse({
       body: req.body,
       params: req.params,
@@ -13,14 +13,27 @@ export function validate(schema: ZodType): RequestHandler {
 
     if (!result.success) {
       next(
-        ApiError.badRequest(
-          'Request validation failed',
-        ),
+        ApiError.badRequest('Request validation failed'),
       );
       return;
     }
 
-    Object.assign(req, result.data);
+    const validated = result.data as {
+      body?: unknown;
+      params?: unknown;
+      query?: unknown;
+    };
+
+    if (validated.body !== undefined) {
+      req.body = validated.body;
+    }
+
+    if (validated.params !== undefined) {
+      req.params = validated.params as typeof req.params;
+    }
+
+    res.locals.validatedQuery = validated.query;
+
     next();
   };
 }

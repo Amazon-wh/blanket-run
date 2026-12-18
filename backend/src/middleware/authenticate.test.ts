@@ -132,3 +132,134 @@ test('missing subject returns 401', async () => {
     },
   );
 });
+
+
+test('expired token returns 401', async () => {
+  await withServer(async () => {
+    throw new Error('Token expired');
+  }, async (url) => {
+    const response = await fetch(`${url}/protected`, {
+      headers: { Authorization: 'Bearer expired-token' },
+    });
+
+    assert.equal(response.status, 401);
+  });
+});
+
+test('missing role claims return 403', async () => {
+  await withServer(
+    async () => ({ sub: 'user-123' }),
+    async (url) => {
+      const response = await fetch(`${url}/protected`, {
+        headers: { Authorization: 'Bearer valid-token' },
+      });
+
+      assert.equal(response.status, 403);
+    },
+  );
+});
+
+test('non-array role claims return 403', async () => {
+  await withServer(
+    async () => ({
+      sub: 'user-123',
+      'cognito:groups': 'ADMIN',
+    }),
+    async (url) => {
+      const response = await fetch(`${url}/protected`, {
+        headers: { Authorization: 'Bearer valid-token' },
+      });
+
+      assert.equal(response.status, 403);
+    },
+  );
+});
+
+test('non-string role claims return 403', async () => {
+  await withServer(
+    async () => ({
+      sub: 'user-123',
+      'cognito:groups': ['ADMIN', 123],
+    }),
+    async (url) => {
+      const response = await fetch(`${url}/protected`, {
+        headers: { Authorization: 'Bearer valid-token' },
+      });
+
+      assert.equal(response.status, 403);
+    },
+  );
+});
+
+test('malformed bearer authorization returns 401', async () => {
+  await withServer(
+    async () => ({ sub: 'user-123' }),
+    async (url) => {
+      const response = await fetch(`${url}/protected`, {
+        headers: { Authorization: 'Basic invalid-token' },
+      });
+
+      assert.equal(response.status, 401);
+    },
+  );
+});
+
+
+test('request body cannot override authenticated identity', async () => {
+  const app = express();
+
+  app.use(express.json());
+
+  app.post(
+    '/protected',
+    createAuthenticate(async () => ({
+      sub: 'real-user-123',
+      'cognito:groups': ['DONOR'],
+    })),
+    (req, res) => {
+      res.status(200).json({
+        userId: req.auth?.userId,
+        role: req.auth?.role,
+      });
+    },
+  );
+
+  app.use(errorHandler);
+
+  const server: Server = app.listen(0);
+
+  try {
+    const address = server.address();
+
+    assert.ok(address && typeof address !== 'string');
+
+    const response = await fetch(
+      `http://127.0.0.1:${address.port}/protected`,
+      {
+        method: 'POST',
+        headers: {
+         'Content-Type': 'application/json',
+         Authorization: 'Bearer valid-token',
+         },
+        body: JSON.stringify({
+          userId: 'admin-123',
+          role: 'ADMIN',
+        }),
+      },
+    );
+
+    assert.equal(response.status, 200);
+
+    const body = await response.json() as {
+      userId: string;
+      role: string;
+    };
+
+    assert.equal(body.userId, 'real-user-123');
+    assert.equal(body.role, 'DONOR');
+  } finally {
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => error ? reject(error) : resolve());
+    });
+  }
+});
