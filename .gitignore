@@ -7,9 +7,6 @@ dist/
 .aws-sam/
 .serverless/
 coverage/
-<<<<<<< HEAD
 backend/dist/
-=======
 .DS_Store
 dynamodb-local-metadata.json
->>>>>>> origin/main
