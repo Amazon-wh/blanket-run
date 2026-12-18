@@ -1,13 +1,29 @@
 
 import app from './app.js';
+import { assertLocalDynamoDbEndpoint } from './local/dynamodb-safety.js';
 
-const port = Number(process.env.PORT ?? 3000);
 const host = process.env.HOST ?? '0.0.0.0';
+const port = Number(process.env.PORT ?? 3000);
+
+// Validate local DynamoDB endpoint before starting the server.
+assertLocalDynamoDbEndpoint(process.env.DYNAMODB_ENDPOINT);
+
+// Validate port configuration.
+if (!Number.isInteger(port) || port < 1 || port > 65535) {
+  throw new RangeError(`Invalid PORT "${process.env.PORT}".`);
+}
 
 const server = app.listen(port, host, () => {
   console.info(`Blanket Run API listening on http://${host}:${port}`);
 });
 
+// Handle server errors.
+server.on('error', (error) => {
+  console.error('Local API server failed:', error);
+  process.exitCode = 1;
+});
+
+// Graceful shutdown.
 function shutdown(signal: NodeJS.Signals): void {
   console.info(`Received ${signal}. Closing HTTP server.`);
 

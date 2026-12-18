@@ -12,9 +12,10 @@ test('only ADMIN can access an admin-only route', async () => {
 
     app.get('/admin', (req, _res, next) => {
       req.auth = {
-        userId: 'user-123',
-        role,
-        groups: [role],
+         userId: 'test-user',
+         email: 'test@example.com',
+         role,
+         groups: [role],
       };
       next();
     }, authorize('ADMIN'), (_req, res) => {

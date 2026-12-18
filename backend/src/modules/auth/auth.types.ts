@@ -10,6 +10,7 @@ export type UserRole = (typeof USER_ROLES)[number];
 
 export interface AuthenticatedUser {
   userId: string;
+  email: string;
   role: UserRole;
   groups: string[];
 }

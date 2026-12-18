@@ -74,7 +74,7 @@ interface AuthContextValue {
   isCheckingAuth: boolean;
   authError: string | null;
   loginDemoRole: (role: Role) => void;
-  loginWithToken: (token: string) => Promise<void>;
+  loginWithToken: (token: string) => Promise<UserProfile>;
   logout: () => void;
 }
 
@@ -119,7 +119,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
   const [authError, setAuthError] = useState<string | null>(null);
 
-  const loginWithToken = useCallback(async (newToken: string) => {
+  const loginWithToken = useCallback(async (newToken: string): Promise<UserProfile> => {
     setIsCheckingAuth(true);
     setAuthError(null);
     setStoredAuthToken(newToken);
@@ -130,6 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const profile = await apiClient.getMe();
       setUser(profile);
+      return profile;
     } catch (err) {
       setUser(null);
       setStoredAuthToken(null);
