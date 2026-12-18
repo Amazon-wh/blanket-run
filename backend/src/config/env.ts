@@ -7,6 +7,10 @@ const envSchema = z.object({
     .enum(['development', 'test', 'production'])
     .default('development'),
 
+   COGNITO_USER_POOL_ID: z.string().optional(),
+
+   COGNITO_CLIENT_ID: z.string().optional(),
+
   HOST: z.string().default('0.0.0.0'),
 
   PORT: z.coerce.number().int().positive().default(3000),

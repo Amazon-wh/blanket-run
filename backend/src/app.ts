@@ -1,6 +1,6 @@
 
 import express, { type Express } from 'express';
-
+import authRoutes from './modules/auth/auth.routes.js';
 import { requestIdMiddleware } from './middleware/requestId.js';
 import { notFoundHandler } from './middleware/notFound.js';
 import { errorHandler } from './middleware/errorHandler.js';
@@ -21,6 +21,7 @@ export function createApp(): Express {
     });
   });
 
+  app.use('/api/v1/auth', authRoutes);
   app.use(notFoundHandler);
   app.use(errorHandler);
 
