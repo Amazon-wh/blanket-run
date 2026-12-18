@@ -149,9 +149,9 @@ Both builds and type checks and all 48 backend tests passed after the repository
 | **Track D** | • **QR Pickup Verification:** Endpoint/hook resolving `qrTokenId` → validating assigned volunteer & reservation state → executing conditional pickup transaction → rejecting duplicate scans with `409`.<br>• **Reservation Expiry Lambda (`ExpiryFunction`):** Dedicated Lambda triggered every 1 min by **EventBridge Scheduler** finding `ACTIVE` reservations with `expiresAt <= now` and atomically setting `EXPIRED` + restoring `reserved -> available` (never relying on DynamoDB TTL for stock release). | Track B reservation schema + Phase 0 SAM/Serverless stack |
 
 **Phase 2 Exit Gate (Milestone: First Full End-to-End Path):**
-- [ ] Full workflow passes in UI: Donation → Verify → Request → Reserve → QR Pickup → Deliver → Shelter Confirm.
-- [ ] Firing 2 simultaneous `POST /reservations` for the last stock succeeds once and returns `409` for the second.
-- [ ] Expired reservation releases stock **once**; duplicate QR scan is rejected safely.
+- [x] Chromium passed donation → verification → request → reservation → QR pickup → drop-off → partial and final shelter receipts in demo mode and against the local API.
+- [x] Two simultaneous `POST /reservations` calls for the last stock succeeded once and returned `409` for the other on DynamoDB Local.
+- [x] DynamoDB Local verified expiry releases stock once and duplicate QR pickup returns `409 ALREADY_SCANNED`. The SAM transform verified the one-minute schedule.
 
 ---
 
@@ -166,9 +166,9 @@ Both builds and type checks and all 48 backend tests passed after the repository
 | **Track D** | • **Automated Concurrency & Integration Tests:**<br>  - Simultaneous claims race test (`sum(claimed) <= initial available`)<br>  - Pickup vs expiry race test<br>  - Idempotency key replay test<br>  - Shelter reduction after pickup test<br>  - RBAC negative tests (donor calling verify, volunteer calling admin assign). | Phase 2 & 3 backend endpoints |
 
 **Phase 3 Exit Gate:**
-- [ ] Admin clicks a critical shelter on the map, sees ranked centre+volunteer matches + estimated route, and approves dispatch.
-- [ ] Shelter reduces quantity mid-delivery → unpicked reservations adjust cleanly; picked-up goods trigger a reallocation suggestion.
-- [ ] Concurrency & RBAC integration tests pass.
+- [x] Chromium verified critical shelter selection, ranked matches, an estimated route preview, and dispatch approval against the local API.
+- [x] DynamoDB Local verified atomic release of unpicked stock on demand reduction. The admin map redirected the entire remaining picked-up load while preserving the volunteer and custody counts.
+- [x] Focused concurrency, RBAC, demand-change, and route fallback checks passed.
 
 ---
 

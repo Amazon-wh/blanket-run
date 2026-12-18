@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { DataModeBanner } from '../../components/DataModeBanner';
 import { StatusBadge } from '../../components/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
@@ -8,17 +8,26 @@ import {
   cancelShelterRequest,
   createShelterRequest,
   getRequestById,
-  listOpenRequests,
+  listShelterRequests,
+  registerShelter,
   shouldUseMockData,
   updateShelterRequest,
 } from '../../services/logisticsService';
+import { ShelterReceipts } from './ShelterReceipts';
 import { mockStore } from '../../services/mockStore';
 import type { ItemType, ShelterRequest, UrgencyLevel } from '../../types/domain';
+
+function rememberedShelter(userId?: string) {
+  return userId ? sessionStorage.getItem(`blanket_run_shelter:${userId}`) ?? '' : '';
+}
 
 export function ShelterOverviewPage() {
   const { user, isDemoSession } = useAuth();
   const useMock = shouldUseMockData(isDemoSession);
-  const [shelterId, setShelterId] = useState(user?.shelterId || '');
+  const [shelterId, setShelterId] = useState(user?.shelterId || rememberedShelter(user?.userId));
+  const [selectedShelter, setSelectedShelter] = useState(shelterId);
+  const [showRegistration, setShowRegistration] = useState(false);
+  const [receiptRefresh, setReceiptRefresh] = useState(0);
 
   const [itemType, setItemType] = useState<ItemType>('BLANKET');
   const [quantity, setQuantity] = useState(50);
@@ -40,7 +49,7 @@ export function ShelterOverviewPage() {
   const loadRequests = useCallback(async () => {
     setLoading(true);
     try {
-      const list = await listOpenRequests({
+      const list = await listShelterRequests(selectedShelter, {
         useMock,
         actorId: user?.userId,
         actorName: user?.name,
@@ -55,7 +64,7 @@ export function ShelterOverviewPage() {
     } finally {
       setLoading(false);
     }
-  }, [useMock, user?.name, user?.userId]);
+  }, [selectedShelter, useMock, user?.name, user?.userId]);
 
   useEffect(() => {
     void loadRequests();
@@ -92,7 +101,8 @@ export function ShelterOverviewPage() {
         `Request ${created.requestId} created (${created.urgency} · ${created.quantity} ${created.itemType}).`,
       );
       setNotes('');
-      await loadRequests();
+      selectShelter(shelterId.trim());
+      if (selectedShelter === shelterId.trim()) await loadRequests();
     } catch (err) {
       setError(
         err instanceof ApiClientError
@@ -104,6 +114,31 @@ export function ShelterOverviewPage() {
     }
   };
 
+  function selectShelter(id: string) {
+    setShelterId(id);
+    setSelectedShelter(id);
+    if (!useMock && user?.userId) sessionStorage.setItem(`blanket_run_shelter:${user.userId}`, id);
+  }
+
+  async function handleRegister(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    setSubmitting(true);
+    setError(null);
+    try {
+      const id = await registerShelter({
+        name: String(fields.get('name')), location: String(fields.get('location')),
+        latitude: Number(fields.get('latitude')), longitude: Number(fields.get('longitude')),
+      });
+      selectShelter(id);
+      setShowRegistration(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to register shelter.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <DataModeBanner
@@ -111,6 +146,7 @@ export function ShelterOverviewPage() {
         onResetMock={() => {
           mockStore.reset();
           void loadRequests();
+          setReceiptRefresh((value) => value + 1);
         }}
       />
 
@@ -126,12 +162,41 @@ export function ShelterOverviewPage() {
           </p>
         </div>
         <Link
-          to="/shelter/requests"
+          to={`/shelter/requests${selectedShelter ? `?shelterId=${encodeURIComponent(selectedShelter)}` : ''}`}
           className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
         >
           Manage All Requests →
         </Link>
       </div>
+
+      {!useMock && (
+        <div className="space-y-3">
+          <button type="button" className="text-sm underline" onClick={() => setShowRegistration((show) => !show)}>
+            {showRegistration ? 'Close shelter registration' : 'Register a shelter'}
+          </button>
+          {showRegistration && (
+            <form onSubmit={handleRegister} className="grid max-w-xl gap-3 rounded-xl border border-slate-200 bg-white p-5 sm:grid-cols-2">
+              <label className="text-sm">Shelter name<input className="block w-full rounded border p-2" name="name" required minLength={2} maxLength={150} /></label>
+              <label className="text-sm">Location<input className="block w-full rounded border p-2" name="location" required minLength={2} maxLength={300} /></label>
+              <label className="text-sm">Latitude<input className="block w-full rounded border p-2" name="latitude" type="number" step="any" min={-90} max={90} required /></label>
+              <label className="text-sm">Longitude<input className="block w-full rounded border p-2" name="longitude" type="number" step="any" min={-180} max={180} required /></label>
+              <button className="rounded bg-slate-900 px-3 py-2 text-sm text-white" disabled={submitting}>Save shelter</button>
+            </form>
+          )}
+        </div>
+      )}
+      {useMock && (
+        <label className="inline-flex items-center gap-2 text-sm">
+          Demo shelter
+          <select value={selectedShelter} onChange={(event) => selectShelter(event.target.value)}
+            className="rounded-lg border border-slate-300 bg-white px-2 py-1.5">
+            <option value="S101">Gandhi Maidan Shelter</option>
+            <option value="S102">Rajendra Nagar Shelter</option>
+          </select>
+        </label>
+      )}
+      <ShelterReceipts key={receiptRefresh} demo={useMock} actorId={user?.userId ?? ''}
+        shelterId={selectedShelter} onConfirmed={loadRequests} />
 
       <div className="grid gap-6 lg:grid-cols-5">
         <form
@@ -231,20 +296,20 @@ export function ShelterOverviewPage() {
 
         <section className="lg:col-span-3 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
           <h2 className="text-base font-semibold text-slate-900">
-            Open Requests Queue
+            Shelter requests
           </h2>
           {loading ? (
             <p className="mt-4 text-sm text-slate-500">Loading requests...</p>
           ) : requests.length === 0 ? (
             <p className="mt-4 text-sm text-slate-500">
-              No open shelter requests.
+              No shelter requests yet.
             </p>
           ) : (
             <ul className="mt-4 space-y-3">
               {requests.map((req) => {
                 const outstanding = Math.max(
                   0,
-                  req.quantity - req.allocatedQuantity,
+                  req.quantity - req.allocatedQuantity - req.deliveredQuantity,
                 );
                 return (
                   <li
@@ -266,6 +331,8 @@ export function ShelterOverviewPage() {
                     <div className="mt-2 flex flex-wrap gap-4 text-xs text-slate-600">
                       <span>Allocated: {req.allocatedQuantity}</span>
                       <span>Delivered: {req.deliveredQuantity}</span>
+                      {req.allocatedQuantity > 0 && (req.status === 'CANCELLED' || req.allocatedQuantity + req.deliveredQuantity > req.quantity) &&
+                        <span className="font-medium text-amber-800">Dispatch reallocation pending</span>}
                       <span className="font-semibold text-slate-900">
                         Outstanding: {outstanding}
                       </span>
@@ -289,6 +356,8 @@ export function ShelterOverviewPage() {
 export function ShelterRequestsPage() {
   const { user, isDemoSession } = useAuth();
   const useMock = shouldUseMockData(isDemoSession);
+  const [search] = useSearchParams();
+  const shelterId = search.get('shelterId') ?? (user?.shelterId || rememberedShelter(user?.userId));
 
   const [requests, setRequests] = useState<ShelterRequest[]>([]);
   const [urgencyFilter, setUrgencyFilter] = useState<string>('ALL');
@@ -298,7 +367,7 @@ export function ShelterRequestsPage() {
 
   useEffect(() => {
     setLoading(true);
-    listOpenRequests({
+    listShelterRequests(shelterId, {
       useMock,
       actorId: user?.userId,
       actorName: user?.name,
@@ -312,7 +381,7 @@ export function ShelterRequestsPage() {
         );
       })
       .finally(() => setLoading(false));
-  }, [useMock, user?.name, user?.userId]);
+  }, [shelterId, useMock, user?.name, user?.userId]);
 
   const filtered = requests.filter((r) => {
     if (urgencyFilter !== 'ALL' && r.urgency !== urgencyFilter) return false;

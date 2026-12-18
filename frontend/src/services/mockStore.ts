@@ -1,3 +1,5 @@
+import type { Assignment, AuditEvent, Destination, MapSnapshot, Recommendation, RoutePreview } from './adminService';
+import type { GeoPoint } from '../types/domain';
 import { ApiClientError } from './apiClient';
 import type {
   AdjustStockPayload,
@@ -14,6 +16,12 @@ import type {
   UploadUrlRequest,
   UploadUrlResponse,
   VerifyDonationPayload,
+  Delivery,
+  ReceiptInput,
+  Reservation,
+  ReservationStatus,
+  TaskOffer,
+  VolunteerProfile,
 } from '../types/domain';
 
 const STORAGE_KEY = 'blanket_run_phase1_mock_state_v1';
@@ -23,6 +31,11 @@ interface MockState {
   centres: CentreProfile[];
   bundles: Bundle[];
   requests: ShelterRequest[];
+  deliveries?: Delivery[];
+  audit?: Record<string, AuditEvent[]>;
+  volunteer?: VolunteerProfile;
+  claimReplays?: Record<string, { fingerprint: string; result: Reservation }>;
+  receiptReplays?: Record<string, { fingerprint: string; result: Delivery }>;
 }
 
 function createInitialState(): MockState {
@@ -185,10 +198,10 @@ function createInitialState(): MockState {
         shelterName: 'Gandhi Maidan Shelter',
         itemType: 'BLANKET',
         quantity: 50,
-        allocatedQuantity: 20,
+        allocatedQuantity: 0,
         deliveredQuantity: 0,
         urgency: 'CRITICAL',
-        status: 'PARTIALLY_ALLOCATED',
+        status: 'OPEN',
         notes: 'Cold wave intake spike; 50 adults tonight',
         createdAt: earlier,
         updatedAt: now,
@@ -206,6 +219,11 @@ function createInitialState(): MockState {
         notes: 'Adult medium & large winter jackets needed',
         createdAt: now,
         updatedAt: now,
+      },
+      {
+        requestId: 'R503', shelterId: 'S102', shelterName: 'Rajendra Nagar Shelter', itemType: 'BLANKET',
+        quantity: 40, allocatedQuantity: 0, deliveredQuantity: 0, urgency: 'MEDIUM', status: 'OPEN',
+        createdAt: earlier, updatedAt: now,
       },
     ],
   };
@@ -239,6 +257,116 @@ function writeState(state: MockState): void {
 
 function randomId(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+}
+
+function availableLoose(state: MockState, centerId: string, itemType: ItemType): number {
+  const stock = state.centres.find((centre) => centre.centerId === centerId)?.inventory?.[itemType];
+  const packed = state.bundles.filter((bundle) => bundle.centerId === centerId &&
+    bundle.itemType === itemType && bundle.status === 'AVAILABLE').reduce((sum, bundle) => sum + bundle.quantity, 0);
+  return (stock?.available ?? 0) - packed;
+}
+
+function demoVolunteer(state: MockState): VolunteerProfile {
+  return state.volunteer ?? {
+    volunteerId: 'U-VOL-1', name: 'Ravi Kumar', status: 'AVAILABLE', vehicleType: 'CAR', capacityUnits: 40,
+    location: { latitude: 25.5941, longitude: 85.1376 },
+  };
+}
+
+function updateRequestTotals(request: ShelterRequest, allocated: number, delivered: number, now: string) {
+  request.allocatedQuantity += allocated;
+  request.deliveredQuantity += delivered;
+  if (request.status !== 'CANCELLED') {
+    const committed = request.allocatedQuantity + request.deliveredQuantity;
+    request.status = request.allocatedQuantity === 0 && request.deliveredQuantity >= request.quantity ? 'FULFILLED'
+      : committed >= request.quantity ? 'FULLY_ALLOCATED' : committed > 0 ? 'PARTIALLY_ALLOCATED' : 'OPEN';
+  }
+  request.updatedAt = now;
+}
+
+function taskParts(state: MockState, task: Delivery) {
+  const request = state.requests.find((request) => request.requestId === task.requestId);
+  const stock = state.centres.find((centre) => centre.centerId === task.centerId)?.inventory?.[task.itemType];
+  const bundle = state.bundles.find((bundle) => bundle.bundleId === task.bundleId);
+  if (!request || !stock || !bundle) throw new ApiClientError('Delivery records are unavailable.', 409, 'STATE_CONFLICT');
+  return { request, stock, bundle };
+}
+
+function unpicked(task: Delivery) {
+  return task.status === 'ASSIGNED' || task.status === 'PICKUP_PENDING';
+}
+
+function moveUnpicked(state: MockState, task: Delivery, status: 'CANCELLED' | 'EXPIRED', now: string) {
+  const { request, stock, bundle } = taskParts(state, task);
+  stock.reserved -= task.quantity;
+  stock.available += task.quantity;
+  stock.updatedAt = now;
+  bundle.status = 'AVAILABLE';
+  bundle.updatedAt = now;
+  task.status = status;
+  task.remainingQuantity = 0;
+  task.updatedAt = now;
+  updateRequestTotals(request, -task.quantity, 0, now);
+}
+
+function writeAudit(state: MockState, requestId: string, action: string, reason: string, quantity?: number) {
+  const records = (state.audit ??= {});
+  (records[requestId] ??= []).unshift({
+    eventId: crypto.randomUUID(), action, reason, actorId: 'Demo operations', createdAt: new Date().toISOString(), quantity,
+  });
+}
+
+function applyDemoDemand(state: MockState, request: ShelterRequest, target: number, cancelling: boolean) {
+  const now = new Date().toISOString();
+  const active = state.deliveries?.filter((task) => task.requestId === request.requestId) ?? [];
+  let excess = cancelling ? request.allocatedQuantity : Math.max(0, request.allocatedQuantity + request.deliveredQuantity - target);
+  for (const task of active.filter(unpicked)) {
+    if (excess <= 0) break;
+    excess -= task.quantity;
+    moveUnpicked(state, task, 'CANCELLED', now);
+  }
+  for (const task of active.filter((delivery) => delivery.status === 'IN_TRANSIT')) {
+    task.reallocationRequired = excess > 0;
+    if (task.reallocationRequired) excess -= task.remainingQuantity;
+  }
+  if (cancelling) request.status = 'CANCELLED';
+  else request.quantity = target;
+  updateRequestTotals(request, 0, 0, now);
+  writeAudit(state, request.requestId, cancelling ? 'CANCELLED_REQUEST' : 'UPDATED_DEMAND', 'Shelter updated demand');
+}
+
+function demoShelter(id: string, name?: string) {
+  return id === 'S101' ? { shelterId: id, name: name ?? 'Gandhi Maidan Shelter', location: { latitude: 25.6198, longitude: 85.1465 } }
+    : { shelterId: id, name: name ?? 'Rajendra Nagar Shelter', location: { latitude: 25.5908, longitude: 85.1615 } };
+}
+
+function distanceKm(a: GeoPoint, b: GeoPoint) {
+  const rad = Math.PI / 180;
+  const halfChord = Math.sin((b.latitude - a.latitude) * rad / 2) ** 2 +
+    Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * Math.sin((b.longitude - a.longitude) * rad / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(halfChord));
+}
+
+function dispatchState(): MockState {
+  const state = readState();
+  const now = new Date().toISOString();
+  const due = state.deliveries?.filter((task) => unpicked(task) && task.expiresAt <= now) ?? [];
+  due.forEach((task) => moveUnpicked(state, task, 'EXPIRED', now));
+  if (due.length) writeState(state);
+  return state;
+}
+
+function getTask(state: MockState, id: string, actorId: string, shelterId?: string): Delivery {
+  const task = state.deliveries?.find((item) => item.deliveryId === id);
+  if (!task) throw new ApiClientError('Delivery not found.', 404, 'NOT_FOUND');
+  if (shelterId ? task.shelterId !== shelterId : task.volunteerId !== actorId) {
+    throw new ApiClientError('You cannot update this delivery.', 403, 'FORBIDDEN');
+  }
+  return task;
+}
+
+function reservationView(task: Delivery, status: ReservationStatus): Reservation {
+  return { ...task, status };
 }
 
 export const mockStore = {
@@ -437,9 +565,9 @@ export const mockStore = {
       updatedAt: now,
     };
 
-    if (current.available + payload.delta < 0) {
+    if (availableLoose(state, centerId, payload.itemType) + payload.delta < 0) {
       throw new ApiClientError(
-        'Available inventory cannot drop below zero.',
+        'The adjustment exceeds unbundled available inventory.',
         409,
         'INSUFFICIENT_INVENTORY',
       );
@@ -464,9 +592,9 @@ export const mockStore = {
       throw new ApiClientError('Centre not found.', 404, 'NOT_FOUND');
     }
     const stock = centre.inventory?.[payload.itemType as ItemType];
-    if (!stock || stock.available < payload.quantity) {
+    if (!stock || availableLoose(state, payload.centerId, payload.itemType) < payload.quantity) {
       throw new ApiClientError(
-        `Only ${stock?.available ?? 0} ${payload.itemType.toLowerCase()}s available to bundle.`,
+        `Only ${Math.max(0, availableLoose(state, payload.centerId, payload.itemType))} unbundled ${payload.itemType.toLowerCase()}s available to bundle.`,
         409,
         'INSUFFICIENT_INVENTORY',
       );
@@ -546,16 +674,9 @@ export const mockStore = {
 
     if (payload.quantity !== undefined) {
       if (payload.quantity < req.deliveredQuantity) {
-        throw new ApiClientError(
-          `Quantity cannot be below already delivered amount (${req.deliveredQuantity}).`,
-          422,
-          'INVALID_TRANSITION',
-        );
+        throw new ApiClientError('Quantity cannot be below units already received.', 409, 'STATE_CONFLICT');
       }
-      req.quantity = payload.quantity;
-      if (req.allocatedQuantity > req.quantity) {
-        req.allocatedQuantity = req.quantity;
-      }
+      applyDemoDemand(state, req, payload.quantity, false);
     }
     if (payload.urgency !== undefined) req.urgency = payload.urgency;
     if (payload.notes !== undefined) req.notes = payload.notes;
@@ -570,9 +691,289 @@ export const mockStore = {
     if (!req) {
       throw new ApiClientError('Request not found.', 404, 'NOT_FOUND');
     }
-    req.status = 'CANCELLED';
-    req.updatedAt = new Date().toISOString();
+    if (req.status === 'FULFILLED' || req.status === 'CANCELLED') {
+      throw new ApiClientError('This request is closed.', 409, 'STATE_CONFLICT');
+    }
+    applyDemoDemand(state, req, req.quantity, true);
     writeState(state);
     return req;
   },
+
+  getVolunteer(): VolunteerProfile {
+    return demoVolunteer(dispatchState());
+  },
+
+  setAvailability(status: 'AVAILABLE' | 'OFFLINE'): VolunteerProfile {
+    const state = dispatchState();
+    state.volunteer = { ...demoVolunteer(state), status };
+    writeState(state);
+    return state.volunteer;
+  },
+
+  getOffers(actorId: string): TaskOffer[] {
+    const state = dispatchState();
+    const profile = demoVolunteer(state);
+    if (profile.status !== 'AVAILABLE' || state.deliveries?.some((task) =>
+      task.volunteerId === actorId && (unpicked(task) || task.status === 'IN_TRANSIT'))) return [];
+
+    return state.requests.filter((request) => ['OPEN', 'PARTIALLY_ALLOCATED'].includes(request.status)).flatMap((request) => {
+      const maxQuantity = Math.min(profile.capacityUnits, request.quantity - request.allocatedQuantity - request.deliveredQuantity);
+      return state.centres.flatMap((centre) => {
+        const bundle = state.bundles.filter((item) => item.centerId === centre.centerId && item.itemType === request.itemType &&
+          item.status === 'AVAILABLE' && item.quantity <= maxQuantity).sort((a, b) => b.quantity - a.quantity)[0];
+        const loose = Math.min(maxQuantity, availableLoose(state, centre.centerId, request.itemType));
+        const useBundle = bundle && bundle.quantity >= loose;
+        const quantity = useBundle ? bundle.quantity : loose;
+        if (quantity <= 0) return [];
+        return [{
+          centerId: centre.centerId, centerName: centre.name, shelterId: request.shelterId,
+          shelterName: request.shelterName ?? request.shelterId, requestId: request.requestId,
+          quantity, itemType: request.itemType, urgency: request.urgency, ...(useBundle && { bundleId: bundle.bundleId }),
+        }];
+      });
+    });
+  },
+
+  claimOffer(offer: TaskOffer, actorId: string, key: string): Reservation {
+    const state = dispatchState();
+    const fingerprint = JSON.stringify([offer.centerId, offer.requestId, offer.itemType, offer.quantity, offer.bundleId]);
+    const replay = state.claimReplays?.[`${actorId}:${key}`];
+    if (replay) {
+      if (replay.fingerprint !== fingerprint) throw new ApiClientError('The claim key was already used.', 409, 'STATE_CONFLICT');
+      return replay.result;
+    }
+    const eligible = this.getOffers(actorId).find((item) => item.centerId === offer.centerId && item.requestId === offer.requestId &&
+      item.itemType === offer.itemType && item.quantity === offer.quantity && item.bundleId === offer.bundleId);
+    if (!eligible) throw new ApiClientError('This pickup is no longer available.', 409, 'INSUFFICIENT_INVENTORY');
+
+    const now = new Date().toISOString();
+    if (!offer.bundleId) {
+      state.bundles.unshift({
+        bundleId: randomId('B'), centerId: offer.centerId, itemType: offer.itemType, quantity: offer.quantity,
+        status: 'RESERVED', qrTokenId: crypto.randomUUID(), createdAt: now, updatedAt: now,
+      });
+    }
+    const task: Delivery = {
+      centerId: offer.centerId, itemType: offer.itemType, quantity: offer.quantity, requestId: offer.requestId,
+      deliveryId: randomId('DL'), reservationId: randomId('RES'), shelterId: eligible.shelterId,
+      volunteerId: actorId, bundleId: offer.bundleId ?? state.bundles[0].bundleId,
+      status: 'ASSIGNED', deliveredQuantity: 0, remainingQuantity: offer.quantity,
+      expiresAt: new Date(Date.parse(now) + 600000).toISOString(), createdAt: now, updatedAt: now,
+    };
+    const { request, stock, bundle } = taskParts(state, task);
+    stock.available -= task.quantity;
+    stock.reserved += task.quantity;
+    stock.updatedAt = now;
+    bundle.status = 'RESERVED';
+    bundle.updatedAt = now;
+    updateRequestTotals(request, task.quantity, 0, now);
+    (state.deliveries ??= []).unshift(task);
+    const result = reservationView(task, 'ACTIVE');
+    (state.claimReplays ??= {})[`${actorId}:${key}`] = { fingerprint, result };
+    writeState(state);
+    return result;
+  },
+
+  listDeliveries(actorId: string, shelterId?: string): Delivery[] {
+    return (dispatchState().deliveries ?? []).filter((task) =>
+      shelterId ? task.shelterId === shelterId && task.pendingReceipt : task.volunteerId === actorId);
+  },
+
+  getDelivery(id: string, actorId: string): Delivery {
+    return getTask(dispatchState(), id, actorId);
+  },
+
+  updateReservation(id: string, actorId: string, operation: 'confirm' | 'cancel'): void {
+    const state = dispatchState();
+    const task = getTask(state, id, actorId);
+    if (!unpicked(task)) throw new ApiClientError('This reservation is no longer active.', 409, 'STATE_CONFLICT');
+    const now = new Date().toISOString();
+    if (operation === 'confirm') {
+      task.status = 'PICKUP_PENDING';
+      task.updatedAt = now;
+    } else moveUnpicked(state, task, 'CANCELLED', now);
+    writeState(state);
+  },
+
+  pickup(id: string, actorId: string, token: string): Delivery {
+    const state = dispatchState();
+    const task = getTask(state, id, actorId);
+    const { stock, bundle } = taskParts(state, task);
+    if (bundle.qrTokenId !== token) throw new ApiClientError('The QR code belongs to another bundle.', 409, 'STATE_CONFLICT');
+    if (task.status === 'IN_TRANSIT' || task.status === 'DELIVERED') {
+      throw new ApiClientError('Pickup has already been recorded.', 409, 'ALREADY_SCANNED');
+    }
+    if (task.status !== 'PICKUP_PENDING') throw new ApiClientError('This delivery is not ready for pickup.', 409, 'STATE_CONFLICT');
+    const now = new Date().toISOString();
+    task.status = 'IN_TRANSIT';
+    task.updatedAt = now;
+    stock.reserved -= task.quantity;
+    stock.pickedUp += task.quantity;
+    stock.updatedAt = now;
+    bundle.status = 'PICKED_UP';
+    bundle.updatedAt = now;
+    writeState(state);
+    return task;
+  },
+
+  completeDelivery(id: string, actorId: string, input: ReceiptInput, key: string, shelterId?: string): Delivery {
+    const state = dispatchState();
+    const task = getTask(state, id, actorId, shelterId);
+    const fingerprint = JSON.stringify(input);
+    const replayKey = `${actorId}:${id}:${key}`;
+    const replay = state.receiptReplays?.[replayKey];
+    if (replay) {
+      if (replay.fingerprint !== fingerprint) throw new ApiClientError('The receipt key was already used.', 409, 'STATE_CONFLICT');
+      return replay.result;
+    }
+    if (task.status !== 'IN_TRANSIT') throw new ApiClientError('This delivery is no longer in transit.', 409, 'STATE_CONFLICT');
+    const now = new Date().toISOString();
+    const quantity = input.deliveredQuantity;
+    if (!Number.isInteger(quantity) || quantity < 0 || quantity > task.remainingQuantity) {
+      throw new ApiClientError('Enter a quantity within the remaining pickup.', 422, 'VALIDATION_ERROR');
+    }
+    if (!shelterId) {
+      if (task.reallocationRequired || task.pendingReceipt || quantity === 0) throw new ApiClientError('A positive drop-off without a pending receipt is required.', 409, 'STATE_CONFLICT');
+      task.pendingReceipt = { receiptId: randomId('RC'), reportedAt: now, reportedQuantity: quantity, notes: input.notes };
+    } else {
+      const pending = task.pendingReceipt;
+      if (!pending || input.receiptId !== pending.receiptId) throw new ApiClientError('The pending receipt changed.', 409, 'STATE_CONFLICT');
+      if (quantity > pending.reportedQuantity || (quantity !== pending.reportedQuantity && !input.notes)) {
+        throw new ApiClientError('Confirm the reported quantity or enter a lower quantity and a note.', 422, 'VALIDATION_ERROR');
+      }
+      const { request, stock, bundle } = taskParts(state, task);
+      stock.pickedUp -= quantity;
+      stock.delivered += quantity;
+      stock.updatedAt = now;
+      task.deliveredQuantity += quantity;
+      task.remainingQuantity -= quantity;
+      delete task.pendingReceipt;
+      updateRequestTotals(request, -quantity, quantity, now);
+      if (task.remainingQuantity === 0) {
+        task.status = 'DELIVERED';
+        bundle.status = 'DELIVERED';
+        bundle.updatedAt = now;
+      }
+    }
+    task.updatedAt = now;
+    (state.receiptReplays ??= {})[replayKey] = { fingerprint, result: { ...task } };
+    writeState(state);
+    return task;
+  },
+
+
+  adminSnapshot(): MapSnapshot {
+    const state = dispatchState();
+    const volunteer = demoVolunteer(state);
+    const shelters = Array.from(new Map(state.requests.map((request) => [
+      request.shelterId, demoShelter(request.shelterId, request.shelterName),
+    ])).values());
+    const active = (state.deliveries ?? []).filter((task) => unpicked(task) || task.status === 'IN_TRANSIT');
+    return {
+      centres: state.centres.map((centre) => ({ centerId: centre.centerId, name: centre.name, location: centre.location,
+        inventory: Object.values(centre.inventory ?? {}) })),
+      shelters,
+      volunteers: volunteer.status === 'AVAILABLE' && volunteer.location && !active.some((task) => task.volunteerId === volunteer.volunteerId)
+        ? [{ volunteerId: volunteer.volunteerId, vehicleType: volunteer.vehicleType, location: volunteer.location, carryingCapacity: volunteer.capacityUnits }] : [],
+      requests: state.requests.filter((request) => ['OPEN', 'PARTIALLY_ALLOCATED'].includes(request.status)).map((request) => ({
+        ...request, items: [{
+          itemType: request.itemType, requestedQuantity: request.quantity, allocatedQuantity: request.allocatedQuantity,
+          fulfilledQuantity: request.deliveredQuantity, outstandingQuantity: Math.max(0, request.quantity - request.allocatedQuantity - request.deliveredQuantity),
+        }],
+      })),
+      activeDeliveries: active.map((task) => ({
+        ...task, hasPendingReceipt: Boolean(task.pendingReceipt), reallocationRequired: Boolean(task.reallocationRequired),
+        urgency: state.requests.find((request) => request.requestId === task.requestId)?.urgency ?? 'MEDIUM',
+        route: [volunteer.location, unpicked(task) ? state.centres.find((centre) => centre.centerId === task.centerId)?.location : undefined,
+          demoShelter(task.shelterId).location].filter((location) => location !== undefined),
+      })),
+    };
+  },
+
+  adminRecommend(requestId: string, itemType: ItemType): Recommendation {
+    const state = dispatchState();
+    const volunteer = demoVolunteer(state);
+    const offers = this.getOffers(volunteer.volunteerId).filter((offer) => offer.requestId === requestId && offer.itemType === itemType);
+    const recommendations = offers.map((offer) => {
+      const pickup = state.centres.find((centre) => centre.centerId === offer.centerId)!.location;
+      const destination = demoShelter(offer.shelterId).location;
+      const origin = volunteer.location!;
+      const distance = distanceKm(origin, pickup) + distanceKm(pickup, destination);
+      const scoreBreakdown = { deliveryFeasibility: Math.max(0, 1 - distance / 50), urgency: 1,
+        stockSuitability: offer.quantity / (this.getRequest(requestId).quantity), volunteerSuitability: offer.quantity / volunteer.capacityUnits };
+      return {
+        origin, pickup, destination, scoreBreakdown,
+        score: 0.35 * scoreBreakdown.deliveryFeasibility + 0.3 * scoreBreakdown.urgency +
+          0.2 * scoreBreakdown.stockSuitability + 0.15 * scoreBreakdown.volunteerSuitability,
+        allocations: [{ centerId: offer.centerId, centerName: offer.centerName, bundleId: offer.bundleId, allocatedQuantity: offer.quantity }],
+        volunteer: { volunteerId: volunteer.volunteerId, name: volunteer.name, vehicleType: volunteer.vehicleType, capacityUnits: volunteer.capacityUnits },
+        routeEstimate: { distanceKm: distance, durationMinutes: distance * 2.4, source: 'HAVERSINE_ESTIMATE' },
+      };
+    }).sort((a, b) => b.score - a.score);
+    return { itemType, recommendations, splitRecommendation: [] };
+  },
+
+  adminAssign(input: Assignment, key: string, reason = 'Approved recommendation'): Reservation {
+    const offer = this.getOffers(input.volunteerId).find((item) => item.requestId === input.requestId &&
+      item.centerId === input.centerId && item.itemType === input.itemType && item.quantity === input.quantity && item.bundleId === input.bundleId);
+    if (!offer) throw new ApiClientError('This demo pickup is unavailable.', 409, 'STATE_CONFLICT');
+    const reservation = this.claimOffer(offer, input.volunteerId, key);
+    const state = readState();
+    writeAudit(state, input.requestId, 'ASSIGNED', reason, input.quantity);
+    writeState(state);
+    return reservation;
+  },
+
+  adminDestinations(deliveryId: string): Destination[] {
+    const state = dispatchState();
+    const task = state.deliveries?.find((delivery) => delivery.deliveryId === deliveryId);
+    const origin = demoVolunteer(state).location;
+    if (!task?.reallocationRequired || task.pendingReceipt || !origin) return [];
+    return this.adminSnapshot().requests.filter((request) => request.shelterId !== task.shelterId &&
+      request.items.some((line) => line.itemType === task.itemType && line.outstandingQuantity >= task.remainingQuantity)).map((request) => {
+      const shelter = demoShelter(request.shelterId);
+      return { ...shelter, shelterName: shelter.name, requestId: request.requestId, urgency: request.urgency,
+        distanceKm: distanceKm(origin, shelter.location) };
+    }).sort((a, b) => a.distanceKm - b.distanceKm);
+  },
+
+  adminReassign(deliveryId: string, target: { requestId: string } | { volunteerId: string }, reason: string) {
+    const state = dispatchState();
+    const task = state.deliveries?.find((delivery) => delivery.deliveryId === deliveryId);
+    if (!task || !('requestId' in target) || !this.adminDestinations(deliveryId).some(({ requestId }) => requestId === target.requestId)) {
+      throw new ApiClientError('No eligible alternative is available.', 409, 'STATE_CONFLICT');
+    }
+    const source = taskParts(state, task).request;
+    const destination = state.requests.find((request) => request.requestId === target.requestId)!;
+    const now = new Date().toISOString();
+    updateRequestTotals(source, -task.remainingQuantity, 0, now);
+    updateRequestTotals(destination, task.remainingQuantity, 0, now);
+    task.requestId = destination.requestId;
+    task.shelterId = destination.shelterId;
+    task.reallocationRequired = false;
+    task.updatedAt = now;
+    writeAudit(state, source.requestId, 'REDIRECTED_OUT', reason, task.remainingQuantity);
+    writeAudit(state, destination.requestId, 'REDIRECTED_IN', reason, task.remainingQuantity);
+    writeState(state);
+  },
+
+  adminEmergency(requestId: string, reason: string) {
+    const state = readState();
+    const request = state.requests.find((item) => item.requestId === requestId);
+    if (!request || request.status === 'CANCELLED' || request.status === 'FULFILLED') throw new ApiClientError('Request is closed.', 409, 'STATE_CONFLICT');
+    request.urgency = 'CRITICAL';
+    request.emergencyReason = reason;
+    writeAudit(state, requestId, 'EMERGENCY', reason);
+    writeState(state);
+  },
+
+  adminAudit(requestId: string) {
+    return readState().audit?.[requestId] ?? [];
+  },
+
+  adminRoute(points: GeoPoint[]): RoutePreview {
+    const totalDistanceKm = points.slice(1).reduce((sum, point, i) => sum + distanceKm(points[i], point), 0);
+    return { totalDistanceKm, totalDurationMinutes: totalDistanceKm * 2.4, source: 'HAVERSINE_ESTIMATE', geometry: null };
+  },
+
 };

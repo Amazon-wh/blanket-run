@@ -1,10 +1,11 @@
+import type { AdminDispatchService } from '../admin/admin-dispatch.service';
 import { Router } from 'express';
 import { authenticate } from '../../middleware/authenticate';
 import { authorize } from '../../middleware/authorize';
 import { validate } from '../../middleware/validate';
 import type { TokenVerifier } from '../../services/tokenVerifier';
 import { asyncHandler } from '../../utils/asyncHandler';
-import { idParamSchema } from '../../utils/validation';
+import { idParamSchema, paginationQuerySchema } from '../../utils/validation';
 import { SheltersController } from './shelters.controller';
 import {
   cancelRequestSchema,
@@ -38,6 +39,12 @@ export function createSheltersRouter(
     asyncHandler(controller.getShelterById),
   );
 
+  router.get('/:id/requests', authenticate(tokenVerifier), authorize('SHELTER_OPERATOR', 'ADMIN'),
+    validate({ params: idParamSchema, query: paginationQuerySchema }), asyncHandler(async (req, res) => {
+      const query = req.query as unknown as { limit: number; cursor?: string };
+      res.json(await sheltersService.listShelterRequests(req.user!, String(req.params.id), query.limit, query.cursor));
+    }));
+
   router.post(
     '/:id/requests',
     authenticate(tokenVerifier),
@@ -52,6 +59,7 @@ export function createSheltersRouter(
 export function createRequestsRouter(
   tokenVerifier?: TokenVerifier,
   sheltersService = new SheltersService(),
+  dispatch?: AdminDispatchService,
 ): Router {
   const router = Router();
   const controller = new SheltersController(sheltersService);
@@ -64,12 +72,19 @@ export function createRequestsRouter(
     asyncHandler(controller.listOpenRequests),
   );
 
+  router.get('/:id', authenticate(tokenVerifier), authorize('SHELTER_OPERATOR', 'ADMIN'),
+    validate({ params: idParamSchema }), asyncHandler(async (req, res) => {
+      res.json({ data: await sheltersService.getRequest(req.user!, String(req.params.id)) });
+    }));
+
   router.patch(
     '/:id',
     authenticate(tokenVerifier),
     authorize('SHELTER_OPERATOR', 'ADMIN'),
     validate({ params: idParamSchema, body: updateRequestSchema }),
-    asyncHandler(controller.updateRequest),
+    asyncHandler(dispatch ? async (req, res) => {
+      res.json({ data: await dispatch.changeDemand(req.user!, String(req.params.id), req.body) });
+    } : controller.updateRequest),
   );
 
   router.post(
@@ -77,7 +92,9 @@ export function createRequestsRouter(
     authenticate(tokenVerifier),
     authorize('SHELTER_OPERATOR', 'ADMIN'),
     validate({ params: idParamSchema, body: cancelRequestSchema }),
-    asyncHandler(controller.cancelRequest),
+    asyncHandler(dispatch ? async (req, res) => {
+      res.json({ data: await dispatch.changeDemand(req.user!, String(req.params.id), {}, req.body ?? {}) });
+    } : controller.cancelRequest),
   );
 
   return router;

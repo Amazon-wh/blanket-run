@@ -28,6 +28,7 @@ export interface TestHarness {
 
 export async function createTestHarness(options?: {
   uploadService?: DonationUploadService;
+  dynamoRepository?: DynamoRepository;
 }): Promise<TestHarness> {
   const issuer = 'https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_devPool';
   const clientId = 'dev-cognito-client-id';
@@ -106,7 +107,7 @@ export async function createTestHarness(options?: {
 
   const app = createApp({
     tokenVerifier: verifier,
-    dynamoRepository: db as unknown as DynamoRepository,
+    dynamoRepository: options?.dynamoRepository ?? (db as unknown as DynamoRepository),
     uploadService,
   });
 

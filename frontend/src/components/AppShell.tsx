@@ -51,7 +51,7 @@ const ALL_ROLES: Role[] = [
 ];
 
 export function AppShell() {
-  const { user, isDemoSession, loginDemoRole, logout } = useAuth();
+  const { user, isDemoSession, isCheckingAuth, loginDemoRole, logout } = useAuth();
   const navigate = useNavigate();
   const [apiStatus, setApiStatus] = useState<'checking' | 'online' | 'offline'>(
     'checking',
@@ -243,7 +243,7 @@ export function AppShell() {
         </header>
 
         <main className="flex-1 p-4 sm:p-6 max-w-6xl w-full mx-auto">
-          <Outlet />
+          {isCheckingAuth ? <p role="status" className="text-sm text-slate-600">Checking session…</p> : <Outlet />}
         </main>
       </div>
     </div>

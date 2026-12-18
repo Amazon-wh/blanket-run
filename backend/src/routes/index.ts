@@ -1,3 +1,7 @@
+import { AdminDispatchService } from '../modules/admin/admin-dispatch.service';
+import { AdminMapService } from '../modules/admin/admin-map.service';
+import { createAdminRouter } from '../modules/admin/admin.routes';
+import { createRoutingService } from '../modules/admin/routing';
 import { Router, type Request, type Response } from 'express';
 import type { DynamoRepository } from '../config/dynamodb';
 import { createAuthRouter } from '../modules/auth/auth.routes';
@@ -17,6 +21,10 @@ import { SheltersService } from '../modules/shelters/shelters.service';
 import { VolunteersRepository } from '../modules/volunteers/volunteers.repository';
 import { createVolunteersRouter } from '../modules/volunteers/volunteers.routes';
 import { VolunteersService } from '../modules/volunteers/volunteers.service';
+import { DispatchRepository } from '../modules/dispatch/dispatch.repository';
+import { createDispatchRouter } from '../modules/dispatch/dispatch.routes';
+import { DispatchService } from '../modules/dispatch/dispatch.service';
+import { MatchingService } from '../modules/dispatch/matching.service';
 import { authenticate } from '../middleware/authenticate';
 import { createNearbyRouter } from './nearby';
 import { verifyDynamoDbAccess } from '../config/readiness';
@@ -79,8 +87,12 @@ export function createApiRouter(options?: ApiRouterOptions): Router {
   router.use('/centres', createCentresRouter(options?.tokenVerifier, inventoryService));
   router.use('/centres', createCentreBundlesRouter(options?.tokenVerifier, bundlesService));
   router.use('/bundles', createBundlesRouter(options?.tokenVerifier, bundlesService));
+  const dispatch = new DispatchService(new DispatchRepository(options?.dynamoRepository));
+  router.use(createDispatchRouter(dispatch, new MatchingService(dispatch, sheltersService), options?.tokenVerifier));
   router.use('/shelters', createSheltersRouter(options?.tokenVerifier, sheltersService));
-  router.use('/requests', createRequestsRouter(options?.tokenVerifier, sheltersService));
+  const adminDispatch = new AdminDispatchService(dispatch, sheltersService);
+  router.use(createAdminRouter(adminDispatch, new AdminMapService(dispatch, sheltersService), createRoutingService(), options?.tokenVerifier));
+  router.use('/requests', createRequestsRouter(options?.tokenVerifier, sheltersService, adminDispatch));
   router.use('/volunteers', createVolunteersRouter(options?.tokenVerifier, volunteersService));
 
   return router;
