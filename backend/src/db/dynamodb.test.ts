@@ -5,7 +5,7 @@ import {
   QueryCommand,
   TransactWriteCommand,
 } from '@aws-sdk/lib-dynamodb';
-import { runDynamoDbAccessCheck } from './dynamodb.ts';
+import { runDynamoDbAccessCheck } from './dynamodb.js';
 
 test('readiness verifies the base table and each configured GSI without scanning', async () => {
   const commands: Array<GetCommand | QueryCommand | TransactWriteCommand> = [];

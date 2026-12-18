@@ -1,5 +1,5 @@
-import { verifyDynamoDbAccess } from '../db/dynamodb.ts';
-import { assertLocalDynamoDbEndpoint } from './dynamodb-safety.ts';
+import { verifyDynamoDbAccess } from '../db/dynamodb.js';
+import { assertLocalDynamoDbEndpoint } from './dynamodb-safety.js';
 
 assertLocalDynamoDbEndpoint(process.env.DYNAMODB_ENDPOINT);
 await verifyDynamoDbAccess();

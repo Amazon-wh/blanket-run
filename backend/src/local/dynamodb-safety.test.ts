@@ -3,7 +3,7 @@ import test from 'node:test';
 import {
   assertLocalDynamoDbEndpoint,
   LOCAL_DYNAMODB_ENDPOINT,
-} from './dynamodb-safety.ts';
+} from './dynamodb-safety.js';
 
 test('allows only the configured local DynamoDB endpoint', () => {
   assert.doesNotThrow(() => assertLocalDynamoDbEndpoint(LOCAL_DYNAMODB_ENDPOINT));

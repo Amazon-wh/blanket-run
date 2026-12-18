@@ -1,81 +1,101 @@
-import express, { type ErrorRequestHandler } from 'express';
-import { authenticatedUser, requireAuthentication } from './auth/auth.ts';
-import { verifyDynamoDbAccess } from './db/dynamodb.ts';
 
-export function createApp() {
+import express, { type Express } from 'express';
+import helmet from 'helmet';
+import cors from 'cors';
+
+import authRoutes from './modules/auth/auth.routes.js';
+import { authenticate } from './middleware/authenticate.js';
+import { requestIdMiddleware } from './middleware/requestId.js';
+import { notFoundHandler } from './middleware/notFound.js';
+import { errorHandler } from './middleware/errorHandler.js';
+import { env } from './config/env.js';
+import { ApiError } from './utils/ApiError.js';
+import { verifyDynamoDbAccess } from './db/dynamodb.js';
+
+export function createApp(): Express {
   const app = express();
-  const frontendOrigin = process.env.FRONTEND_ORIGIN ?? 'http://localhost:5173';
 
+  app.disable('x-powered-by');
+
+  // Security headers
+  app.use(helmet());
+
+  // CORS configuration
+  app.use(
+    cors({
+      origin(origin, callback) {
+        if (!origin || env.FRONTEND_ORIGINS.includes(origin)) {
+          callback(null, true);
+          return;
+        }
+
+        callback(ApiError.forbidden('Origin not allowed'));
+      },
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: [
+        'Content-Type',
+        'Authorization',
+        'X-Request-Id',
+        'Idempotency-Key',
+      ],
+      exposedHeaders: ['X-Request-Id'],
+      credentials: false,
+      maxAge: 600,
+    }),
+  );
+
+  // Request middleware
+  app.use(requestIdMiddleware);
   app.use(express.json({ limit: '1mb' }));
-  app.use((request, response, next) => {
-    if (request.headers.origin === frontendOrigin) {
-      response.setHeader('Access-Control-Allow-Origin', frontendOrigin);
-      response.setHeader('Vary', 'Origin');
-    }
 
-    if (request.method !== 'OPTIONS') {
-      next();
-      return;
-    }
-
-    if (request.headers.origin && request.headers.origin !== frontendOrigin) {
-      response.status(403).end();
-      return;
-    }
-
-    response
-      .setHeader('Access-Control-Allow-Headers', 'authorization,content-type,idempotency-key')
-      .setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS')
-      .status(204)
-      .end();
-  });
-
-  app.get('/api/v1/health', (_request, response) => {
-    response.status(200).json({
+  // Application liveness check
+  app.get('/api/v1/health', (_req, res) => {
+    res.status(200).json({
       status: 'ok',
       service: 'blanket-run-api',
       timestamp: new Date().toISOString(),
     });
   });
 
-  app.get('/api/v1/health/ready', requireAuthentication, async (_request, response) => {
-    try {
-      await verifyDynamoDbAccess();
-      response.status(200).json({
-        status: 'ok',
-        service: 'blanket-run-api',
-        dependencies: { dynamodb: 'ok', indexes: ['GSI1', 'GSI2', 'GSI3'] },
-      });
-    } catch (error) {
-      console.error('DynamoDB readiness check failed:', error);
-      response.status(503).json({
-        error: {
-          code: 'SERVICE_UNAVAILABLE',
-          message: 'DynamoDB is unavailable or its required indexes cannot be queried.',
-        },
-      });
-    }
-  });
+  // Authenticated infrastructure readiness check
+  app.get(
+    '/api/v1/health/ready',
+    authenticate,
+    async (_req, res) => {
+      try {
+        await verifyDynamoDbAccess();
 
-  app.get('/api/v1/auth/me', requireAuthentication, (request, response) => {
-    response.status(200).json(authenticatedUser(request));
-  });
+        res.status(200).json({
+          status: 'ok',
+          service: 'blanket-run-api',
+          dependencies: {
+            dynamodb: 'ok',
+            indexes: ['GSI1', 'GSI2', 'GSI3'],
+          },
+        });
+      } catch {
+        res.status(503).json({
+          error: {
+            code: 'SERVICE_UNAVAILABLE',
+            message: 'DynamoDB is unavailable or its required indexes cannot be queried.',
+          },
+        });
+      }
+    },
+  );
 
-  app.use((_request, response) => {
-    response.status(404).json({
-      error: { code: 'NOT_FOUND', message: 'Route not found.' },
-    });
-  });
+  // Authentication routes, including /auth/me
+  app.use('/api/v1/auth', authRoutes);
 
-  const errorHandler: ErrorRequestHandler = (error, _request, response, _next) => {
-    console.error('API request failed:', error);
-    response.status(500).json({
-      error: { code: 'INTERNAL_ERROR', message: 'An unexpected error occurred.' },
-    });
-  };
+  // Not found handler
+  app.use(notFoundHandler);
+
+  // Centralized error handling
   app.use(errorHandler);
 
   return app;
 }
 
 export const app = createApp();
+
+export default app;

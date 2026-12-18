@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { AuthenticationError, profileFromClaims } from './auth.ts';
+import { AuthenticationError, profileFromClaims } from './auth.js';
 
 const roles = [
   'DONOR',

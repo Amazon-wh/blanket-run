@@ -10,7 +10,7 @@ import {
 import {
   assertLocalDynamoDbEndpoint,
   LOCAL_DYNAMODB_ENDPOINT,
-} from './dynamodb-safety.ts';
+} from './dynamodb-safety.js';
 
 assertLocalDynamoDbEndpoint(process.env.DYNAMODB_ENDPOINT);
 

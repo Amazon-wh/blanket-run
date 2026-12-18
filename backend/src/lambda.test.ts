@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import express from 'express';
 import test from 'node:test';
 import serverless from 'serverless-http';
-import { authenticatedUser, requireRoles } from './auth/auth.ts';
-import { handler } from './lambda.ts';
+import { authenticatedUser, requireRoles } from './auth/auth.js';
+import { handler } from './lambda.js';
 
 const roles = [
   'DONOR',

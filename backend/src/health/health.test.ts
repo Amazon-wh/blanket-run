@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { createApp } from '../app.ts';
+import { createApp } from '../app.js';
 
 const server = createApp().listen(0);
 const address = server.address();
