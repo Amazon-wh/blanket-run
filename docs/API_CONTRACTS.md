@@ -158,8 +158,11 @@ Public liveness check for local dev, API Gateway + Lambda, and frontend connecti
   - `itemType` (`BLANKET` | `JACKET`, optional)
   - `minAvailable` (number, optional, default `0`)
   - `limit` (number, optional, default `20`, max `100`)
-- **Behavior:** Queries all geohash cells on `GSI2` intersecting the `(lat, lng, radiusKm)` circle, deduplicates centres, filters exact Haversine distance `<= radiusKm`, and optionally enriches with available stock.
-- **Response `200`:**
+- **Behavior:** Queries five-character geohash cells on `GSI2`, deduplicates active centres, filters by exact Haversine distance, and sorts by distance then centre ID before applying `limit`.
+- **Stock:** With `itemType`, includes that stock type and applies `minAvailable` to it. Without `itemType`, a positive `minAvailable` requires at least one stock type to meet the threshold. Missing stock counts as zero.
+- **Query limits:** Radius must be positive. A search covering more than 1,024 cells returns `422 VALIDATION_ERROR` before querying DynamoDB. Reduce the radius and retry. Other malformed query parameters also return `422`.
+- **Centre provisioning:** Set `GSI2PK=GEO#<five-character geohash>` and `GSI2SK=CENTER#<centerId>` on each centre profile. Existing unindexed profiles require those attributes before they can appear in nearby results.
+- **Response `200`:** The payload below is returned in `{ "success": true, "data": ... }`.
 ```json
 {
   "origin": { "latitude": 25.5941, "longitude": 85.1376 },
@@ -224,7 +227,9 @@ Public liveness check for local dev, API Gateway + Lambda, and frontend connecti
   - `minCapacity` (number, optional, default `1`)
   - `onlyAvailable` (boolean, optional, default `true`)
   - `limit` (number, optional, default `20`, max `100`)
-- **Response `200`:**
+- **Behavior:** Queries `GSI3` for available volunteers by geohash prefix, or `GSI2` when `onlyAvailable=false`. Results are deduplicated, filtered by exact distance and capacity, and sorted by distance then volunteer ID before applying `limit`.
+- **Query limits:** The same positive radius and 1,024-cell limit apply. Supply `onlyAvailable` as `true` or `false`.
+- **Response `200`:** The payload below is returned in `{ "success": true, "data": ... }`.
 ```json
 {
   "origin": { "latitude": 25.5941, "longitude": 85.1376 },
