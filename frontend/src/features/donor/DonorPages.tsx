@@ -26,6 +26,8 @@ const ALLOWED_IMAGE_TYPES = new Set([
   'image/png',
   'image/webp',
 ]);
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+const MAX_PHOTOS = 5;
 
 export function DonorOverviewPage() {
   const { user, isDemoSession } = useAuth();
@@ -101,8 +103,21 @@ export function DonorOverviewPage() {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    if (photoKeys.length >= MAX_PHOTOS) {
+      setError(`You can attach at most ${MAX_PHOTOS} photos per donation.`);
+      e.target.value = '';
+      return;
+    }
+
     if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
       setError('Please select a JPEG, PNG, or WebP image.');
+      e.target.value = '';
+      return;
+    }
+
+    if (file.size < 1 || file.size > MAX_UPLOAD_BYTES) {
+      setError('Image size must be between 1 byte and 10 MB.');
+      e.target.value = '';
       return;
     }
 
@@ -119,7 +134,11 @@ export function DonorOverviewPage() {
         ctx,
       );
       setUploadStatus('Uploading image...');
-      await uploadFileToPresignedUrl(uploadMeta.uploadUrl, file);
+      await uploadFileToPresignedUrl(
+        uploadMeta.uploadUrl,
+        file,
+        uploadMeta.requiredHeaders,
+      );
       setPhotoKeys((prev) => [...prev, uploadMeta.objectKey]);
       setUploadStatus(`Uploaded: ${uploadMeta.objectKey}`);
     } catch (err) {
@@ -335,21 +354,23 @@ export function DonorOverviewPage() {
 
             <div>
               <label className="block text-xs font-medium text-slate-700">
-                {useMock ? 'Item Photo (demo upload)' : 'Photo uploads are available in demo mode'}
+                {useMock
+                  ? 'Item Photo (demo upload · max 10 MB, up to 5)'
+                  : 'Item Photo (JPEG, PNG, WebP · max 10 MB, up to 5)'}
               </label>
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
                 onChange={handlePhotoSelect}
-                disabled={!useMock || uploadingPhoto}
-                className="mt-1 block w-full text-xs text-slate-600 file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-slate-700 hover:file:bg-slate-200"
+                disabled={uploadingPhoto || photoKeys.length >= MAX_PHOTOS}
+                className="mt-1 block w-full text-xs text-slate-600 file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-slate-700 hover:file:bg-slate-200 disabled:opacity-60"
               />
               {uploadStatus && (
                 <p className="mt-1 text-[11px] text-slate-600">{uploadStatus}</p>
               )}
               {photoKeys.length > 0 && (
                 <p className="mt-1 text-[11px] text-emerald-700 font-medium">
-                  {photoKeys.length} photo(s) attached
+                  {photoKeys.length}/{MAX_PHOTOS} photo(s) attached
                 </p>
               )}
             </div>

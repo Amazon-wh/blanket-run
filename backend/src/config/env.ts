@@ -23,6 +23,7 @@ const rawEnvSchema = z.object({
   COGNITO_USER_POOL_ID: z.string().trim().min(1).optional(),
   COGNITO_CLIENT_ID: z.string().trim().min(1).optional(),
   FRONTEND_ORIGIN: z.string().trim().min(1).optional(),
+  UPLOAD_BUCKET: z.string().trim().min(1).optional(),
   JWT_ISSUER: z.string().trim().url('JWT_ISSUER must be a valid URL').optional(),
   JWT_AUDIENCE: z.string().trim().min(1).optional(),
 });
@@ -37,6 +38,7 @@ export interface EnvConfig {
   COGNITO_USER_POOL_ID: string;
   COGNITO_CLIENT_ID: string;
   FRONTEND_ORIGINS: string[];
+  UPLOAD_BUCKET?: string;
   JWT_ISSUER: string;
   JWT_AUDIENCE: string;
 }
@@ -129,6 +131,7 @@ export function parseEnv(raw: NodeJS.ProcessEnv): EnvConfig {
     COGNITO_USER_POOL_ID: cognitoUserPoolId,
     COGNITO_CLIENT_ID: cognitoClientId,
     FRONTEND_ORIGINS: frontendOrigins,
+    ...(data.UPLOAD_BUCKET ? { UPLOAD_BUCKET: data.UPLOAD_BUCKET } : {}),
     JWT_ISSUER: jwtIssuer,
     JWT_AUDIENCE: jwtAudience,
   };

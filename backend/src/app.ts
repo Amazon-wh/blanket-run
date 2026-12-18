@@ -3,6 +3,7 @@ import express, { type Express } from 'express';
 import helmet from 'helmet';
 import { getEnv } from './config/env';
 import type { DynamoRepository } from './config/dynamodb';
+import type { DonationUploadService } from './modules/donations/uploads.service';
 import { errorHandler } from './middleware/errorHandler';
 import { notFoundMiddleware } from './middleware/notFound';
 import { requestIdMiddleware } from './middleware/requestId';
@@ -13,6 +14,7 @@ import { ApiError } from './utils/ApiError';
 export interface CreateAppOptions {
   tokenVerifier?: TokenVerifier;
   dynamoRepository?: DynamoRepository;
+  uploadService?: DonationUploadService;
   /**
    * Hook intended solely for automated tests to mount temporary routes
    * for exercising middleware (e.g. authorize, validate, errorHandler)
@@ -63,6 +65,7 @@ export function createApp(options?: CreateAppOptions): Express {
     createApiRouter({
       tokenVerifier: options?.tokenVerifier,
       dynamoRepository: options?.dynamoRepository,
+      uploadService: options?.uploadService,
     }),
   );
 

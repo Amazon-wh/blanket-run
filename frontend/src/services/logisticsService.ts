@@ -83,12 +83,17 @@ export async function requestDonationUploadUrl(
   if (ctx.useMock) {
     return mockStore.createUploadUrl(payload);
   }
-  return demoOnly('Photo uploads are available in demo mode.');
+  const { data } = await apiClient.post<Envelope<UploadUrlResponse>>(
+    '/donations/upload-url',
+    payload,
+  );
+  return data;
 }
 
 export async function uploadFileToPresignedUrl(
   uploadUrl: string,
   file: File,
+  requiredHeaders?: Record<string, string>,
 ): Promise<void> {
   if (uploadUrl.startsWith('mock-s3://')) {
     await new Promise((resolve) => setTimeout(resolve, 250));
@@ -101,6 +106,7 @@ export async function uploadFileToPresignedUrl(
       method: 'PUT',
       headers: {
         'Content-Type': file.type,
+        ...requiredHeaders,
       },
       body: file,
     });
@@ -254,10 +260,13 @@ export async function listCentreBundles(
   centerId: string,
   ctx: ServiceContext,
 ): Promise<Bundle[]> {
+  if (!centerId) {
+    return [];
+  }
   if (ctx.useMock) {
     return mockStore.listCentreBundles(centerId);
   }
-  return [];
+  return listAll<Bundle>(`/centres/${encodeURIComponent(centerId)}/bundles`);
 }
 
 export async function createBundle(
@@ -267,7 +276,8 @@ export async function createBundle(
   if (ctx.useMock) {
     return mockStore.createBundle(payload);
   }
-  return demoOnly('QR bundles are available in demo mode.');
+  const { data } = await apiClient.post<Envelope<Bundle>>('/bundles', payload);
+  return data;
 }
 
 export async function createShelterRequest(

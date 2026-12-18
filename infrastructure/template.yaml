@@ -47,17 +47,52 @@ Resources:
   UploadBucket:
     Type: AWS::S3::Bucket
     Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
       PublicAccessBlockConfiguration:
         BlockPublicAcls: true
         BlockPublicPolicy: true
         IgnorePublicAcls: true
         RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: AbortIncompleteMultipartUploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+          - Id: ExpirePendingUploads
+            Status: Enabled
+            Prefix: donations/
+            TagFilters:
+              - Key: upload-status
+                Value: pending
+            ExpirationInDays: 7
       CorsConfiguration:
         CorsRules:
           - AllowedOrigins: [!Ref FrontendOrigin]
             AllowedMethods: [PUT, GET]
-            AllowedHeaders: [content-type]
+            AllowedHeaders: [content-type, x-amz-tagging, if-none-match]
             MaxAge: 300
+
+  UploadBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref UploadBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource:
+              - !GetAtt UploadBucket.Arn
+              - !Sub ${UploadBucket.Arn}/*
+            Condition:
+              Bool:
+                aws:SecureTransport: false
 
   UserPool:
     Type: AWS::Cognito::UserPool
@@ -65,6 +100,10 @@ Resources:
       UserPoolName: !Sub ${AWS::StackName}-users
       UsernameAttributes: [email]
       AutoVerifiedAttributes: [email]
+      Schema:
+        - Name: centerId
+          AttributeDataType: String
+          Mutable: true
 
   UserPoolClient:
     Type: AWS::Cognito::UserPoolClient
@@ -146,7 +185,7 @@ Resources:
                 - !Sub ${Table.Arn}/index/GSI2
                 - !Sub ${Table.Arn}/index/GSI3
             - Effect: Allow
-              Action: [s3:PutObject, s3:GetObject]
+              Action: [s3:PutObject, s3:GetObject, s3:PutObjectTagging, s3:GetObjectTagging]
               Resource: !Sub ${UploadBucket.Arn}/*
             - Effect: Allow
               Action: [geo-routes:CalculateRoutes, geo-routes:CalculateRouteMatrix, geo-routes:OptimizeWaypoints]

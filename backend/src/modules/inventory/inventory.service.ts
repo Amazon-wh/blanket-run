@@ -7,6 +7,7 @@ import { decodeCursor, encodeCursor } from '../../utils/pagination';
 import { InventoryRepository } from './inventory.repository';
 import type {
   AddStockInput,
+  CentreProfile,
   CentrePublicDto,
   CentreStockItem,
   StockMovementRecord,
@@ -19,6 +20,12 @@ export function assertInventoryInvariant(item: CentreStockItem): void {
   if (item.totalReceived !== sum) {
     throw ApiError.internal(
       `Inventory invariant violated for ${item.centerId}/${item.itemType}`,
+    );
+  }
+  const bundled = item.bundledQuantity ?? 0;
+  if (bundled < 0 || bundled > item.available) {
+    throw ApiError.internal(
+      `Bundled inventory invariant violated for ${item.centerId}/${item.itemType}`,
     );
   }
 }
@@ -44,17 +51,17 @@ export class InventoryService {
     }
 
     const centre = await this.repo.getCentreProfile(centerId);
-    if (centre) {
-      if (centre.status === 'INACTIVE') {
-        throw ApiError.forbidden('Collection centre is inactive');
-      }
-      if (
-        centre.operatorUserIds &&
-        centre.operatorUserIds.length > 0 &&
-        !centre.operatorUserIds.includes(user.userId)
-      ) {
-        throw ApiError.forbidden('You are not assigned to this collection centre');
-      }
+    if (centre?.status === 'INACTIVE') {
+      throw ApiError.forbidden('Collection centre is inactive');
+    }
+
+    const hasCentreClaim = user.centerId === centerId;
+    const hasExplicitMembership = Boolean(
+      centre?.operatorUserIds && centre.operatorUserIds.includes(user.userId),
+    );
+
+    if (!hasCentreClaim && !hasExplicitMembership) {
+      throw ApiError.forbidden('You are not assigned to this collection centre');
     }
   }
 
@@ -92,6 +99,21 @@ export class InventoryService {
       assertInventoryInvariant(item);
     }
     return { centerId, items };
+  }
+
+  async getCentreProfile(centerId: string): Promise<CentreProfile | null> {
+    return this.repo.getCentreProfile(centerId);
+  }
+
+  async getCentreStockItem(
+    centerId: string,
+    itemType: ItemType,
+  ): Promise<CentreStockItem | null> {
+    const item = await this.repo.getCentreStockItem(centerId, itemType);
+    if (item) {
+      assertInventoryInvariant(item);
+    }
+    return item;
   }
 
   async getCentreMovements(

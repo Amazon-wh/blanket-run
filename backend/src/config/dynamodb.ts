@@ -68,6 +68,7 @@ export const KeyBuilder = {
     SK: `TASK#${taskId}`,
   }),
   bundle: (bundleId: string) => ({ PK: `BUNDLE#${bundleId}`, SK: 'META' }),
+  qrToken: (qrTokenId: string) => ({ PK: `QRTOKEN#${qrTokenId}`, SK: 'META' }),
   reservation: (reservationId: string) => ({ PK: `RESERVATION#${reservationId}`, SK: 'META' }),
   delivery: (deliveryId: string) => ({ PK: `DELIVERY#${deliveryId}`, SK: 'META' }),
 } as const;

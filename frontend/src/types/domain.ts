@@ -77,6 +77,7 @@ export interface UploadUrlResponse {
   uploadUrl: string;
   objectKey: string;
   expiresInSeconds: number;
+  requiredHeaders?: Record<string, string>;
 }
 
 export interface CreateDonationPayload {

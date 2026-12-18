@@ -28,6 +28,7 @@ export interface CentreStockItem {
   itemType: ItemType;
   totalReceived: number;
   available: number;
+  bundledQuantity?: number;
   reserved: number;
   pickedUp: number;
   delivered: number;

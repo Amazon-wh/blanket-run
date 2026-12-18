@@ -7,6 +7,7 @@ import { decodeCursor, encodeCursor } from '../../utils/pagination';
 import type { InventoryService } from '../inventory/inventory.service';
 import type { StockMovementRecord } from '../inventory/inventory.types';
 import { DonationsRepository } from './donations.repository';
+import { DonationUploadService, getDonorUploadPrefix } from './uploads.service';
 import type {
   CreateDonationInput,
   DonationRecord,
@@ -54,10 +55,16 @@ function aggregateQuantitiesByItemType(
 export class DonationsService {
   private readonly repo: DonationsRepository;
   private readonly inventoryService: InventoryService;
+  private readonly uploadService: DonationUploadService;
 
-  constructor(repo: DonationsRepository, inventoryService: InventoryService) {
+  constructor(
+    repo: DonationsRepository,
+    inventoryService: InventoryService,
+    uploadService = new DonationUploadService(),
+  ) {
     this.repo = repo;
     this.inventoryService = inventoryService;
+    this.uploadService = uploadService;
   }
 
   async createDonation(
@@ -66,6 +73,19 @@ export class DonationsService {
   ): Promise<DonationRecord> {
     if (user.role !== 'DONOR') {
       throw ApiError.forbidden('Only donors can create donations');
+    }
+
+    const attachedKeys: string[] = [];
+    if (input.photos && input.photos.length > 0) {
+      const expectedPrefix = getDonorUploadPrefix(user.userId);
+      for (const photo of input.photos) {
+        if (photo.objectKey.includes('..') || !photo.objectKey.startsWith(expectedPrefix)) {
+          throw ApiError.forbidden('Donation photo objectKey must belong to the authenticated donor');
+        }
+      }
+      const uniqueKeys = Array.from(new Set(input.photos.map((photo) => photo.objectKey)));
+      await this.uploadService.markObjectsAttached(uniqueKeys);
+      attachedKeys.push(...uniqueKeys);
     }
 
     const now = new Date().toISOString();
@@ -88,6 +108,9 @@ export class DonationsService {
     try {
       await this.repo.createDonation(record, eventId, user.userId);
     } catch (error) {
+      if (attachedKeys.length > 0) {
+        await this.uploadService.restorePendingTags(attachedKeys);
+      }
       if (isConditionalCheckFailure(error)) {
         throw ApiError.conflict('Donation identifier already exists', 'CONFLICT');
       }

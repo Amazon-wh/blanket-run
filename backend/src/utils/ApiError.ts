@@ -9,6 +9,7 @@ export type ErrorCode =
   | 'STATE_CONFLICT'
   | 'VALIDATION_ERROR'
   | 'TOO_MANY_REQUESTS'
+  | 'SERVICE_UNAVAILABLE'
   | 'INTERNAL_SERVER_ERROR';
 
 export type ConflictCode =
@@ -70,6 +71,10 @@ export class ApiError extends Error {
 
   static tooManyRequests(message = 'Too many requests'): ApiError {
     return new ApiError(429, 'TOO_MANY_REQUESTS', message);
+  }
+
+  static serviceUnavailable(message = 'Service temporarily unavailable'): ApiError {
+    return new ApiError(503, 'SERVICE_UNAVAILABLE', message);
   }
 
   static internal(message = 'An unexpected internal server error occurred'): ApiError {

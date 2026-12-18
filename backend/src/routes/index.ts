@@ -1,9 +1,13 @@
 import { Router, type Request, type Response } from 'express';
 import type { DynamoRepository } from '../config/dynamodb';
 import { createAuthRouter } from '../modules/auth/auth.routes';
+import { BundlesRepository } from '../modules/bundles/bundles.repository';
+import { createBundlesRouter, createCentreBundlesRouter } from '../modules/bundles/bundles.routes';
+import { BundlesService } from '../modules/bundles/bundles.service';
 import { DonationsRepository } from '../modules/donations/donations.repository';
 import { createDonationsRouter } from '../modules/donations/donations.routes';
 import { DonationsService } from '../modules/donations/donations.service';
+import { DonationUploadService } from '../modules/donations/uploads.service';
 import { InventoryRepository } from '../modules/inventory/inventory.repository';
 import { createCentresRouter } from '../modules/inventory/inventory.routes';
 import { InventoryService } from '../modules/inventory/inventory.service';
@@ -21,17 +25,25 @@ import type { TokenVerifier } from '../services/tokenVerifier';
 export interface ApiRouterOptions {
   tokenVerifier?: TokenVerifier;
   dynamoRepository?: DynamoRepository;
+  uploadService?: DonationUploadService;
 }
 
 export function createApiRouter(options?: ApiRouterOptions): Router {
   const router = Router();
 
+  const uploadService = options?.uploadService ?? new DonationUploadService();
   const inventoryService = new InventoryService(
     new InventoryRepository(options?.dynamoRepository),
   );
   const donationsService = new DonationsService(
     new DonationsRepository(options?.dynamoRepository),
     inventoryService,
+    uploadService,
+  );
+  const bundlesService = new BundlesService(
+    new BundlesRepository(options?.dynamoRepository),
+    inventoryService,
+    donationsService,
   );
   const sheltersService = new SheltersService(
     new SheltersRepository(options?.dynamoRepository),
@@ -60,8 +72,13 @@ export function createApiRouter(options?: ApiRouterOptions): Router {
 
   router.use(createNearbyRouter(options?.tokenVerifier, options?.dynamoRepository));
   router.use('/auth', createAuthRouter(options?.tokenVerifier));
-  router.use('/donations', createDonationsRouter(options?.tokenVerifier, donationsService));
+  router.use(
+    '/donations',
+    createDonationsRouter(options?.tokenVerifier, donationsService, uploadService),
+  );
   router.use('/centres', createCentresRouter(options?.tokenVerifier, inventoryService));
+  router.use('/centres', createCentreBundlesRouter(options?.tokenVerifier, bundlesService));
+  router.use('/bundles', createBundlesRouter(options?.tokenVerifier, bundlesService));
   router.use('/shelters', createSheltersRouter(options?.tokenVerifier, sheltersService));
   router.use('/requests', createRequestsRouter(options?.tokenVerifier, sheltersService));
   router.use('/volunteers', createVolunteersRouter(options?.tokenVerifier, volunteersService));

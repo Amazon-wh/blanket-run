@@ -6,13 +6,29 @@ import type {
   UpdateDonationStatusInput,
   VerifyDonationInput,
 } from './donations.types';
+import { DonationUploadService } from './uploads.service';
+import type { CreateUploadUrlInput } from './uploads.types';
 
 export class DonationsController {
   private readonly service: DonationsService;
+  private readonly uploadService: DonationUploadService;
 
-  constructor(service: DonationsService) {
+  constructor(service: DonationsService, uploadService = new DonationUploadService()) {
     this.service = service;
+    this.uploadService = uploadService;
   }
+
+  createUploadUrl = async (req: Request, res: Response): Promise<void> => {
+    if (!req.user) {
+      throw ApiError.unauthorized('Authentication required');
+    }
+    const input = req.body as CreateUploadUrlInput;
+    const result = await this.uploadService.createUploadUrl(req.user, input);
+    res.status(201).json({
+      success: true,
+      data: result,
+    });
+  };
 
   createDonation = async (req: Request, res: Response): Promise<void> => {
     if (!req.user) {

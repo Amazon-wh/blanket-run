@@ -60,16 +60,26 @@ function resolveValue(
     return values ? clone(values[trimmed]) : undefined;
   }
 
-  const ifNotExistsAddMatch = trimmed.match(
-    /^if_not_exists\(\s*([^,]+)\s*,\s*([^)]+)\s*\)\s*\+\s*(:\w+)$/,
+  const ifNotExistsArithMatch = trimmed.match(
+    /^if_not_exists\(\s*([^,]+)\s*,\s*([^)]+)\s*\)\s*([+-])\s*(:\w+)$/,
   );
-  if (ifNotExistsAddMatch) {
-    const attrName = resolveName(ifNotExistsAddMatch[1], names);
-    const fallbackVal = resolveValue(ifNotExistsAddMatch[2], item, names, values);
-    const addVal = resolveValue(ifNotExistsAddMatch[3], item, names, values);
+  if (ifNotExistsArithMatch) {
+    const attrName = resolveName(ifNotExistsArithMatch[1], names);
+    const fallbackVal = resolveValue(ifNotExistsArithMatch[2], item, names, values);
+    const op = ifNotExistsArithMatch[3];
+    const deltaVal = Number(resolveValue(ifNotExistsArithMatch[4], item, names, values));
     const existing = item?.[attrName];
-    const base = existing !== undefined ? existing : fallbackVal;
-    return Number(base) + Number(addVal);
+    const base = Number(existing !== undefined ? existing : fallbackVal);
+    return op === '+' ? base + deltaVal : base - deltaVal;
+  }
+
+  const attrArithMatch = trimmed.match(/^([A-Za-z0-9_#]+)\s*([+-])\s*(:\w+)$/);
+  if (attrArithMatch) {
+    const attrName = resolveName(attrArithMatch[1], names);
+    const op = attrArithMatch[2];
+    const deltaVal = Number(resolveValue(attrArithMatch[3], item, names, values));
+    const base = Number(item?.[attrName] ?? 0);
+    return op === '+' ? base + deltaVal : base - deltaVal;
   }
 
   const ifNotExistsMatch = trimmed.match(/^if_not_exists\(\s*([^,]+)\s*,\s*([^)]+)\s*\)$/);
@@ -82,6 +92,57 @@ function resolveValue(
   return undefined;
 }
 
+function splitTopLevelBoolean(expr: string, operator: 'AND' | 'OR'): string[] | null {
+  const parts: string[] = [];
+  let depth = 0;
+  let lastIdx = 0;
+  const upper = expr.toUpperCase();
+  const len = expr.length;
+  const opLen = operator.length;
+
+  for (let i = 0; i < len; i += 1) {
+    const ch = expr[i];
+    if (ch === '(') {
+      depth += 1;
+    } else if (ch === ')') {
+      depth -= 1;
+    } else if (depth === 0 && upper.startsWith(operator, i)) {
+      const prevChar = i === 0 ? ' ' : expr[i - 1];
+      const nextChar = i + opLen >= len ? ' ' : expr[i + opLen];
+      if (/\s/.test(prevChar) && /\s/.test(nextChar)) {
+        parts.push(expr.slice(lastIdx, i).trim());
+        lastIdx = i + opLen;
+        i += opLen - 1;
+      }
+    }
+  }
+
+  if (parts.length === 0) {
+    return null;
+  }
+  parts.push(expr.slice(lastIdx).trim());
+  return parts;
+}
+
+function stripOuterParens(expr: string): string {
+  let current = expr.trim();
+  while (current.startsWith('(') && current.endsWith(')')) {
+    let depth = 0;
+    let wrapsAll = true;
+    for (let i = 0; i < current.length; i += 1) {
+      if (current[i] === '(') depth += 1;
+      else if (current[i] === ')') depth -= 1;
+      if (depth === 0 && i < current.length - 1) {
+        wrapsAll = false;
+        break;
+      }
+    }
+    if (!wrapsAll) break;
+    current = current.slice(1, -1).trim();
+  }
+  return current;
+}
+
 function evaluateCondition(
   condition: string | undefined,
   item: Item | undefined,
@@ -89,28 +150,53 @@ function evaluateCondition(
   values?: Record<string, unknown>,
 ): boolean {
   if (!condition) return true;
+  const expr = stripOuterParens(condition);
 
-  const clauses = condition.split(/\s+AND\s+/i);
-  for (const rawClause of clauses) {
-    const clause = rawClause.trim();
-    if (clause === 'attribute_not_exists(PK)') {
-      if (item !== undefined) return false;
-      continue;
-    }
-    if (clause === 'attribute_exists(PK)') {
-      if (item === undefined) return false;
-      continue;
-    }
-    const eqMatch = clause.match(/^([^\s=]+)\s*=\s*(:\w+)$/);
-    if (eqMatch) {
-      const attrName = resolveName(eqMatch[1], names);
-      const expected = values?.[eqMatch[2]];
-      if (!item || item[attrName] !== expected) return false;
-      continue;
-    }
-    throw new Error(`Unsupported ConditionExpression in test double: ${clause}`);
+  const orParts = splitTopLevelBoolean(expr, 'OR');
+  if (orParts) {
+    return orParts.some((part) => evaluateCondition(part, item, names, values));
   }
-  return true;
+
+  const andParts = splitTopLevelBoolean(expr, 'AND');
+  if (andParts) {
+    return andParts.every((part) => evaluateCondition(part, item, names, values));
+  }
+
+  const attrNotExistsMatch = expr.match(/^attribute_not_exists\(\s*([^)]+)\s*\)$/);
+  if (attrNotExistsMatch) {
+    const attrName = resolveName(attrNotExistsMatch[1], names);
+    if (attrName === 'PK' || attrName === 'SK') {
+      return item === undefined;
+    }
+    return item === undefined || item[attrName] === undefined;
+  }
+
+  const attrExistsMatch = expr.match(/^attribute_exists\(\s*([^)]+)\s*\)$/);
+  if (attrExistsMatch) {
+    const attrName = resolveName(attrExistsMatch[1], names);
+    if (attrName === 'PK' || attrName === 'SK') {
+      return item !== undefined;
+    }
+    return item !== undefined && item[attrName] !== undefined;
+  }
+
+  const compMatch = expr.match(/^([^\s<>=]+)\s*(<=|>=|<>|=|<|>)\s*(:\w+)$/);
+  if (compMatch) {
+    const attrName = resolveName(compMatch[1], names);
+    const op = compMatch[2];
+    const expected = values?.[compMatch[3]];
+    if (!item) return false;
+    const actual = item[attrName];
+    if (op === '=') return actual === expected;
+    if (op === '<>') return actual !== expected;
+    if (typeof actual !== 'number' || typeof expected !== 'number') return false;
+    if (op === '>=') return actual >= expected;
+    if (op === '<=') return actual <= expected;
+    if (op === '>') return actual > expected;
+    if (op === '<') return actual < expected;
+  }
+
+  throw new Error(`Unsupported ConditionExpression in test double: ${expr}`);
 }
 
 function applyUpdateExpression(
@@ -346,6 +432,8 @@ export class InMemoryDynamoRepository implements Pick<
     }
 
     const touchedKeys = new Set<string>();
+    const reasons: Array<{ Code: string }> = [];
+    let failed = false;
 
     for (const entry of transactItems) {
       if (entry.Put) {
@@ -366,13 +454,12 @@ export class InMemoryDynamoRepository implements Pick<
           entry.Put.ExpressionAttributeNames,
           entry.Put.ExpressionAttributeValues,
         );
+        reasons.push({ Code: ok ? 'None' : 'ConditionalCheckFailed' });
         if (!ok) {
-          throw new TransactionCanceledException({
-            $metadata: {},
-            message: 'Transaction canceled due to conditional check failure',
-          });
+          failed = true;
+        } else {
+          workingStore.set(composite, clone(item));
         }
-        workingStore.set(composite, clone(item));
       } else if (entry.Update) {
         const key = entry.Update.Key as { PK: string; SK: string };
         const composite = makeKey(key.PK, key.SK);
@@ -391,21 +478,50 @@ export class InMemoryDynamoRepository implements Pick<
           entry.Update.ExpressionAttributeNames,
           entry.Update.ExpressionAttributeValues,
         );
+        reasons.push({ Code: ok ? 'None' : 'ConditionalCheckFailed' });
         if (!ok) {
+          failed = true;
+        } else {
+          const updated = applyUpdateExpression(
+            existing,
+            key,
+            entry.Update.UpdateExpression ?? '',
+            entry.Update.ExpressionAttributeNames,
+            entry.Update.ExpressionAttributeValues,
+          );
+          workingStore.set(composite, updated);
+        }
+      } else if (entry.ConditionCheck) {
+        const key = entry.ConditionCheck.Key as { PK: string; SK: string };
+        const composite = makeKey(key.PK, key.SK);
+        if (touchedKeys.has(composite)) {
           throw new TransactionCanceledException({
             $metadata: {},
-            message: 'Transaction canceled due to conditional check failure',
+            message: 'Transaction cannot target the same item twice',
           });
         }
-        const updated = applyUpdateExpression(
+        touchedKeys.add(composite);
+
+        const existing = workingStore.get(composite);
+        const ok = evaluateCondition(
+          entry.ConditionCheck.ConditionExpression,
           existing,
-          key,
-          entry.Update.UpdateExpression ?? '',
-          entry.Update.ExpressionAttributeNames,
-          entry.Update.ExpressionAttributeValues,
+          entry.ConditionCheck.ExpressionAttributeNames,
+          entry.ConditionCheck.ExpressionAttributeValues,
         );
-        workingStore.set(composite, updated);
+        reasons.push({ Code: ok ? 'None' : 'ConditionalCheckFailed' });
+        if (!ok) {
+          failed = true;
+        }
       }
+    }
+
+    if (failed) {
+      throw new TransactionCanceledException({
+        $metadata: {},
+        message: 'Transaction canceled due to conditional check failure',
+        CancellationReasons: reasons,
+      });
     }
 
     this.store = workingStore;

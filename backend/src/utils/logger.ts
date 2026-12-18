@@ -19,6 +19,8 @@ const REDACTED_KEYS = new Set([
   'secret',
   'aws_secret_access_key',
   'aws_session_token',
+  'qrtokenid',
+  'uploadurl',
 ]);
 
 function sanitizeMeta(value: unknown, depth = 0): unknown {
