@@ -10,7 +10,13 @@ import {
   apiClient,
   getStoredAuthToken,
   setStoredAuthToken,
+  setTokenRefresher,
 } from '../services/apiClient';
+import {
+  getValidCognitoIdToken,
+  isCognitoConfigured,
+  signOutCognito,
+} from '../services/cognitoAuth';
 import type { Role, UserProfile } from '../types/domain';
 
 const DEMO_ROLE_STORAGE_KEY = 'blanket_run_demo_role';
@@ -145,9 +151,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    setTokenRefresher(isCognitoConfigured() ? getValidCognitoIdToken : null);
+    return () => {
+      setTokenRefresher(null);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!token) {
-      setIsCheckingAuth(false);
-      return;
+      if (isDemoSession || !isCognitoConfigured()) {
+        setIsCheckingAuth(false);
+        return;
+      }
+
+      let cancelled = false;
+      setIsCheckingAuth(true);
+      getValidCognitoIdToken()
+        .then((refreshed) => {
+          if (!cancelled && refreshed) {
+            setStoredAuthToken(refreshed);
+            setToken(refreshed);
+          } else if (!cancelled) {
+            setIsCheckingAuth(false);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setIsCheckingAuth(false);
+          }
+        });
+
+      return () => {
+        cancelled = true;
+      };
     }
 
     let cancelled = false;
@@ -176,9 +212,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, isDemoSession]);
 
   const loginDemoRole = useCallback((role: Role) => {
+    void signOutCognito();
     setStoredAuthToken(null);
     setToken(null);
     setStoredDemoRole(role);
@@ -188,6 +225,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
+    void signOutCognito();
     setStoredAuthToken(null);
     setStoredDemoRole(null);
     setToken(null);

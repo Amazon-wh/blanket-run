@@ -161,6 +161,7 @@ Resources:
       Handler: lambda.handler
       Environment:
         Variables:
+          NODE_ENV: production
           DYNAMODB_TABLE: !Ref Table
           UPLOAD_BUCKET: !Ref UploadBucket
           ROUTE_PROVIDER: amazon
@@ -225,9 +226,9 @@ Resources:
       CodeUri: ../backend/
       Handler: expiry.handler
       Timeout: 60
-      ReservedConcurrentExecutions: 1
       Environment:
         Variables:
+          NODE_ENV: production
           DYNAMODB_TABLE: !Ref Table
       Policies:
         - Statement:
@@ -236,6 +237,7 @@ Resources:
                 - dynamodb:GetItem
                 - dynamodb:PutItem
                 - dynamodb:UpdateItem
+                - dynamodb:ConditionCheckItem
                 - dynamodb:DeleteItem
                 - dynamodb:TransactWriteItems
               Resource: !GetAtt Table.Arn
