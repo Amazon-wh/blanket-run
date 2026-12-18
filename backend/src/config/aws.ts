@@ -12,6 +12,10 @@ export function createDynamoDBClient(): DynamoDBClient {
 
   if (env.DYNAMODB_ENDPOINT) {
     config.endpoint = env.DYNAMODB_ENDPOINT;
+    const hostname = new URL(env.DYNAMODB_ENDPOINT).hostname;
+    if (["localhost", "127.0.0.1", "[::1]"].includes(hostname)) {
+      config.credentials = { accessKeyId: "local", secretAccessKey: "local" };
+    }
   }
 
   return new DynamoDBClient(config);

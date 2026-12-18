@@ -59,6 +59,10 @@ export function parseEnv(raw: NodeJS.ProcessEnv): EnvConfig {
     cleanedRaw[key] = value === '' ? undefined : value;
   }
 
+  cleanedRaw.DYNAMODB_TABLE ??= cleanedRaw.TABLE_NAME;
+  cleanedRaw.COGNITO_USER_POOL_ID ??= cleanedRaw.USER_POOL_ID;
+  cleanedRaw.COGNITO_CLIENT_ID ??= cleanedRaw.USER_POOL_CLIENT_ID;
+
   const parsed = rawEnvSchema.safeParse(cleanedRaw);
   if (!parsed.success) {
     const details = parsed.error.issues

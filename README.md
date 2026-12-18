@@ -355,9 +355,9 @@ docker run --rm --name blanket-run-dynamodb \
 In another terminal, create and check the local table, then start the API:
 
 ```bash
-DYNAMODB_ENDPOINT=http://localhost:8000 TABLE_NAME=BlanketRun npm --prefix backend run dev:db:setup
-DYNAMODB_ENDPOINT=http://localhost:8000 TABLE_NAME=BlanketRun npm --prefix backend run dev:db:check
-DYNAMODB_ENDPOINT=http://localhost:8000 TABLE_NAME=BlanketRun npm --prefix backend run dev
+DYNAMODB_ENDPOINT=http://localhost:8000 DYNAMODB_TABLE=BlanketRun npm --prefix backend run dev:db:setup
+DYNAMODB_ENDPOINT=http://localhost:8000 DYNAMODB_TABLE=BlanketRun npm --prefix backend run dev:db:check
+DYNAMODB_ENDPOINT=http://localhost:8000 DYNAMODB_TABLE=BlanketRun npm --prefix backend run dev
 ```
 
 The local API exposes public `GET /api/v1/health`, protected
@@ -383,11 +383,11 @@ Backend environment variables (the example config points to DynamoDB Local):
 ``` dotenv
 PORT=4000
 AWS_REGION=ap-south-1
-TABLE_NAME=BlanketRun
+DYNAMODB_TABLE=BlanketRun
 DYNAMODB_ENDPOINT=http://localhost:8000
 UPLOAD_BUCKET=
-USER_POOL_ID=
-USER_POOL_CLIENT_ID=
+COGNITO_USER_POOL_ID=
+COGNITO_CLIENT_ID=
 FRONTEND_ORIGIN=http://localhost:5173
 ```
 

@@ -64,20 +64,20 @@ the local table. Each command explicitly targets the fixed local endpoint:
 
 ```sh
 cp backend/.env.example backend/.env
-DYNAMODB_ENDPOINT=http://localhost:8000 TABLE_NAME=BlanketRun npm --prefix backend run dev:db:setup
-DYNAMODB_ENDPOINT=http://localhost:8000 TABLE_NAME=BlanketRun npm --prefix backend run dev:db:check
+DYNAMODB_ENDPOINT=http://localhost:8000 DYNAMODB_TABLE=BlanketRun npm --prefix backend run dev:db:setup
+DYNAMODB_ENDPOINT=http://localhost:8000 DYNAMODB_TABLE=BlanketRun npm --prefix backend run dev:db:check
 ```
 
 The setup, check, and local server refuse to start unless
 `DYNAMODB_ENDPOINT` is exactly `http://localhost:8000`. This prevents a local
 command from falling back to AWS credentials or targeting another endpoint.
 For the deployed Lambda, leave `DYNAMODB_ENDPOINT` unset; the SDK uses the
-Lambda role and `TABLE_NAME` supplied by SAM.
+Lambda role and `DYNAMODB_TABLE` supplied by SAM.
 
 In the first terminal, from the repository root:
 
 ```sh
-DYNAMODB_ENDPOINT=http://localhost:8000 TABLE_NAME=BlanketRun npm --prefix backend run dev
+DYNAMODB_ENDPOINT=http://localhost:8000 DYNAMODB_TABLE=BlanketRun npm --prefix backend run dev
 ```
 
 In a second terminal:
@@ -110,7 +110,7 @@ put AWS credentials, Cognito passwords, or tokens in either `.env` file.
 | `PORT` | Backend | Local health server port; defaults to `4000`. |
 | `FRONTEND_ORIGIN` | Backend/SAM | Local CORS origin and the template's HTTP API/S3 CORS origin. |
 | `AWS_REGION` | Backend example/CLI | Selects the AWS deployment and verification region; Lambda also supplies its region automatically. |
-| `TABLE_NAME` | Backend example/Lambda | Used by the protected readiness check; set by SAM. |
+| `DYNAMODB_TABLE` | Backend example/Lambda | Used by the protected readiness check; set by SAM. |
 | `UPLOAD_BUCKET` | Backend example/Lambda | Set by SAM for the future S3 integration; not read by the health placeholder. |
 | `USER_POOL_ID`, `USER_POOL_CLIENT_ID` | Backend example/Lambda | Set by SAM and used to verify local Cognito ID tokens. |
 | `DYNAMODB_ENDPOINT` | Backend local `.env` | Required locally; setup, check, and server require exactly `http://localhost:8000`. Omit in Lambda. |
@@ -274,7 +274,7 @@ TTL is for cleanup only; it is not a reservation stock-release mechanism.
 Verify Cognito groups and the S3 bucket policy/CORS:
 
 ```sh
-USER_POOL_ID="$(aws cloudformation describe-stacks \
+COGNITO_USER_POOL_ID="$(aws cloudformation describe-stacks \
   --stack-name "$STACK_NAME" --region "$AWS_REGION" --profile "$AWS_PROFILE" \
   --query "Stacks[0].Outputs[?OutputKey=='UserPoolId'].OutputValue | [0]" \
   --output text)"

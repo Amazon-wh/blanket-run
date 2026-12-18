@@ -13,6 +13,8 @@ import { SheltersService } from '../modules/shelters/shelters.service';
 import { VolunteersRepository } from '../modules/volunteers/volunteers.repository';
 import { createVolunteersRouter } from '../modules/volunteers/volunteers.routes';
 import { VolunteersService } from '../modules/volunteers/volunteers.service';
+import { authenticate } from '../middleware/authenticate';
+import { verifyDynamoDbAccess } from '../config/readiness';
 import type { TokenVerifier } from '../services/tokenVerifier';
 
 export interface ApiRouterOptions {
@@ -44,6 +46,15 @@ export function createApiRouter(options?: ApiRouterOptions): Router {
       status: 'healthy',
       timestamp: new Date().toISOString(),
     });
+  });
+
+  router.get('/health/ready', authenticate(options?.tokenVerifier), async (_req, res) => {
+    try {
+      await verifyDynamoDbAccess();
+      res.json({ status: 'ok', dependencies: { dynamodb: 'ok', indexes: ['GSI1', 'GSI2', 'GSI3'] } });
+    } catch {
+      res.status(503).json({ error: { code: 'SERVICE_UNAVAILABLE', message: 'DynamoDB readiness check failed' } });
+    }
   });
 
   router.use('/auth', createAuthRouter(options?.tokenVerifier));
