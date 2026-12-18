@@ -1,28 +1,13 @@
-interface DataModeBannerProps {
-  useMock: boolean;
-  onResetMock?: () => void;
-}
+import { RotateCcw } from 'lucide-react';
+import { Button } from './ui/button';
+import { Alert } from './ui/surfaces';
 
-export function DataModeBanner({ useMock, onResetMock }: DataModeBannerProps) {
-  if (!useMock) {
-    return null;
-  }
-
+export function DataModeBanner({ useMock, onResetMock }: { useMock: boolean; onResetMock?: () => void }) {
+  if (!useMock || !onResetMock) return null;
   return (
-    <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <span className="font-semibold">Demo Adapter Active:</span> Running
-        against seeded browser data. Changes persist across role switches in this tab.
-      </div>
-      {onResetMock && (
-        <button
-          type="button"
-          onClick={onResetMock}
-          className="rounded-md border border-amber-300 bg-white px-2.5 py-1 font-medium text-amber-900 hover:bg-amber-100"
-        >
-          Reset Demo Data
-        </button>
-      )}
-    </div>
+    <Alert className="flex flex-wrap items-center justify-between gap-2 border-amber-200 bg-amber-50 text-amber-950">
+      <p>You're using sample data. Your changes stay in this tab.</p>
+      <Button type="button" variant="outline" onClick={onResetMock}><RotateCcw aria-hidden /> Reset demo data</Button>
+    </Alert>
   );
 }

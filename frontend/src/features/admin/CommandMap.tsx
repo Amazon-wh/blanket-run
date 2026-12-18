@@ -44,8 +44,8 @@ export function CommandMap({ pins, lines, selected }: {
     for (const pin of pins) {
       const icon = L.divIcon({
         className: 'blanket-map-marker',
-        html: `<span style="display:block;width:16px;height:16px;background:${colors[pin.kind]};border:2px solid white;border-radius:50%;box-shadow:0 0 0 ${selected === pin.id ? 3 : 1}px ${colors[pin.kind]}"></span>`,
-        iconSize: [16, 16], iconAnchor: [8, 8],
+        html: `<span style="position:absolute;inset:14px;display:block;width:16px;height:16px;background:${colors[pin.kind]};border:2px solid white;border-radius:50%;box-shadow:0 0 0 ${selected === pin.id ? 3 : 1}px ${colors[pin.kind]}"></span>`,
+        iconSize: [44, 44], iconAnchor: [22, 22],
       });
       const label = document.createElement('span');
       label.textContent = pin.label;
@@ -59,5 +59,5 @@ export function CommandMap({ pins, lines, selected }: {
     }
   }, [pins, lines, selected]);
 
-  return <div ref={container} role="region" aria-label="Logistics map" className="z-0 h-[440px] rounded-lg border border-slate-200 bg-slate-100 lg:h-[590px]" />;
+  return <div ref={container} role="region" aria-label="Logistics map" className="z-0 h-[clamp(19rem,55vh,36rem)] rounded-2xl border border-slate-200 bg-slate-100" />;
 }

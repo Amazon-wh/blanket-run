@@ -1,223 +1,115 @@
-import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
-import {
-  ROLE_HOME_PATH,
-  ROLE_LABELS,
-  useAuth,
-} from '../../context/AuthContext';
-import { ApiClientError, getApiBaseUrl } from '../../services/apiClient';
+import { ArrowRight, Boxes, ClipboardList, Gift, House, Truck } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { Brand } from '../../components/Brand';
+import { Button } from '../../components/ui/button';
+import { Alert, Card, Input } from '../../components/ui/surfaces';
+import { ROLE_HOME_PATH, ROLE_LABELS, useAuth } from '../../context/AuthContext';
 import { signInWithCognito } from '../../services/cognitoAuth';
 import type { Role } from '../../types/domain';
 
-const ROLES: Array<{ role: Role; summary: string }> = [
-  {
-    role: 'DONOR',
-    summary: 'Submit blankets & jackets, upload photos, track verification.',
-  },
-  {
-    role: 'CENTRE_OPERATOR',
-    summary: 'Verify incoming donations, manage stock counts, issue QR bundles.',
-  },
-  {
-    role: 'SHELTER_OPERATOR',
-    summary: 'Create/update supply requests and confirm delivered quantities.',
-  },
-  {
-    role: 'VOLUNTEER',
-    summary: 'Claim eligible tasks, scan pickup QR codes, complete deliveries.',
-  },
-  {
-    role: 'ADMIN',
-    summary: 'Command map, matching approvals, overrides, and analytics.',
-  },
-];
+const ROLES = [
+  { role: 'DONOR', summary: 'Give blankets or jackets and see what happens next.', icon: Gift, color: 'bg-accent' },
+  { role: 'CENTRE_OPERATOR', summary: 'Check donations, count supplies and pack bundles.', icon: Boxes, color: 'bg-mint' },
+  { role: 'SHELTER_OPERATOR', summary: 'Ask for supplies and confirm what arrives.', icon: House, color: 'bg-muted' },
+  { role: 'VOLUNTEER', summary: 'Pick up supplies and deliver them to a shelter.', icon: Truck, color: 'bg-accent' },
+  { role: 'ADMIN', summary: 'See who needs supplies and organise deliveries.', icon: ClipboardList, color: 'bg-mint' },
+] as const;
 
 export function LoginPage() {
   const { loginDemoRole, loginWithToken } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [bearerToken, setBearerToken] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<{ form: 'account' | 'token'; message: string }>();
+  const [submitting, setSubmitting] = useState<'account' | 'token'>();
 
-  const handleDemoEnter = (role: Role) => {
-    loginDemoRole(role);
-    navigate(ROLE_HOME_PATH[role]);
-  };
-
-  const handleTokenSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!bearerToken.trim()) {
-      setError('Paste a valid JWT / Cognito token first.');
-      return;
+  useEffect(() => {
+    if (location.hash === '#demo') {
+      const demo = document.getElementById('demo');
+      demo?.focus({ preventScroll: true });
+      demo?.scrollIntoView();
     }
+  }, [location.hash]);
 
-    setSubmitting(true);
-    setError(null);
-    try {
-      const profile = await loginWithToken(bearerToken.trim());
-      navigate(ROLE_HOME_PATH[profile.role]);
-    } catch (err) {
-      if (err instanceof ApiClientError) {
-        setError(`[${err.code}] ${err.message}`);
-      } else {
-        setError('Unable to verify token against /auth/me.');
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  function enterWorkspace(role: Role) {
+    const home = ROLE_HOME_PATH[role];
+    const requested: unknown = location.state?.returnTo;
+    const prefix = '/' + home.split('/')[1];
+    const requestedPath = typeof requested === 'string' ? requested.split(/[?#]/, 1)[0] : '';
+    const validReturn = typeof requested === 'string' && (requestedPath === prefix || requestedPath.startsWith(prefix + '/'));
+    navigate(validReturn ? requested : home, { replace: true });
+  }
 
-  const handleCognitoSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setSubmitting(true);
-    setError(null);
+  async function submit(event: FormEvent, form: 'account' | 'token') {
+    event.preventDefault();
+    setError(undefined);
+    setSubmitting(form);
     try {
-      const token = await signInWithCognito(email.trim(), password);
+      const token = form === 'token' ? bearerToken.trim() : await signInWithCognito(email.trim(), password);
+      if (!token) throw new Error('Paste your ID token and try again.');
       const profile = await loginWithToken(token);
-      navigate(ROLE_HOME_PATH[profile.role]);
+      enterWorkspace(profile.role);
     } catch (err) {
-      if (err instanceof ApiClientError) {
-        setError(`[${err.code}] ${err.message}`);
-      } else {
-        setError(err instanceof Error ? err.message : 'Cognito sign-in failed.');
-      }
+      setError({ form, message: form === 'account'
+        ? 'Sign-in failed. Check your email and password and try again.'
+        : err instanceof Error ? err.message : 'Could not verify your ID token. Try a new token.' });
     } finally {
-      setSubmitting(false);
+      setSubmitting(undefined);
     }
-  };
+  }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4 sm:p-8">
-      <div className="max-w-4xl w-full grid gap-6 md:grid-cols-5">
-        <div className="md:col-span-3 rounded-2xl bg-slate-900 border border-slate-800 p-6 sm:p-8">
-          <div className="flex items-center gap-3">
-            <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500 text-slate-950 font-bold">
-              BR
-            </span>
-            <div>
-              <h1 className="text-xl font-semibold text-white">Blanket Run</h1>
-              <p className="text-xs text-slate-400">
-                Winter-Relief Logistics &amp; Resource Orchestration
-              </p>
-            </div>
-          </div>
-
-          <h2 className="mt-6 text-sm font-semibold uppercase tracking-wider text-slate-400">
-            Phase 0 Role Workspace Preview
-          </h2>
-          <p className="mt-1 text-xs text-slate-400">
-            Sign in with Cognito, verify an existing ID token, or use a demo role
-            for UI-only navigation.
-          </p>
-
-          <div className="mt-4 space-y-2.5">
-            {ROLES.map(({ role, summary }) => (
-              <button
-                key={role}
-                type="button"
-                onClick={() => handleDemoEnter(role)}
-                className="w-full text-left rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 hover:border-amber-500/60 hover:bg-slate-800/70 transition-colors"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-semibold text-white">
-                    {ROLE_LABELS[role]}
-                  </span>
-                  <span className="text-xs font-mono text-amber-400">
-                    {ROLE_HOME_PATH[role]} →
-                  </span>
-                </div>
-                <p className="mt-1 text-xs text-slate-400">{summary}</p>
-              </button>
+    <>
+      <header className="border-b border-border bg-card">
+        <div className="mx-auto max-w-6xl px-4 py-3 sm:px-8"><Brand /></div>
+      </header>
+      <main className="mx-auto grid max-w-6xl items-start gap-6 px-4 py-8 sm:px-8 sm:py-12 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+        <Card className="p-5 sm:p-7">
+          <h1 className="text-3xl font-extrabold tracking-tight">Sign in</h1>
+          <form onSubmit={(event) => void submit(event, 'account')} className="mt-5 grid gap-4">
+            <label className="grid gap-1.5 text-sm font-bold">Email
+              <Input type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} />
+            </label>
+            <label className="grid gap-1.5 text-sm font-bold">Password
+              <Input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} />
+            </label>
+            {error?.form === 'account' && <Alert role="alert" className="bg-rose-50 text-rose-900">{error.message}</Alert>}
+            <Button type="submit" disabled={Boolean(submitting)}>{submitting === 'account' ? 'Signing in…' : 'Sign in'}</Button>
+          </form>
+          <details className="mt-5 border-t border-border pt-2">
+            <summary className="flex min-h-11 items-center text-sm font-bold text-muted-foreground">Advanced sign-in</summary>
+            <form onSubmit={(event) => void submit(event, 'token')} className="grid gap-3">
+              <label className="grid gap-1.5 text-sm font-bold">Cognito ID token
+                <textarea autoComplete="off" spellCheck={false} rows={3} required value={bearerToken} onChange={(event) => setBearerToken(event.target.value)} className="w-full rounded-xl border border-input px-3 py-2 font-mono" />
+              </label>
+              {error?.form === 'token' && <Alert role="alert" className="wrap-anywhere bg-rose-50 text-rose-900">{error.message}</Alert>}
+              <Button variant="outline" type="submit" disabled={Boolean(submitting)}>{submitting === 'token' ? 'Checking token…' : 'Sign in with token'}</Button>
+            </form>
+          </details>
+        </Card>
+        <Card id="demo" tabIndex={-1} aria-labelledby="demo-title" className="scroll-mt-4 bg-muted p-5 sm:p-7">
+          <h2 id="demo-title" className="text-2xl font-extrabold tracking-tight">Try the demo</h2>
+          <p className="mt-2 text-muted-foreground">Choose a role to explore with sample data. Demo changes stay in this tab.</p>
+          <div className="mt-5 grid gap-2.5">
+            {ROLES.map(({ role, summary, icon: Icon, color }) => (
+              <Button key={role} type="button" variant="outline" disabled={Boolean(submitting)} className="h-auto w-full justify-start gap-3 p-3 text-left hover:border-primary hover:bg-card" onClick={() => {
+                loginDemoRole(role);
+                enterWorkspace(role);
+              }}>
+                <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${color}`}><Icon aria-hidden /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block">{ROLE_LABELS[role]}</span>
+                  <span className="mt-0.5 block text-sm font-normal leading-snug text-muted-foreground">{summary}</span>
+                </span>
+                <ArrowRight aria-hidden />
+              </Button>
             ))}
           </div>
-        </div>
-
-        <div className="md:col-span-2 rounded-2xl bg-slate-900 border border-slate-800 p-6 flex flex-col justify-between">
-          <div>
-            <h2 className="text-base font-semibold text-white">Sign in with Cognito</h2>
-            <form onSubmit={handleCognitoSubmit} className="mt-3 space-y-3">
-              <label className="block text-xs font-medium text-slate-300">
-                Email
-                <input
-                  type="email"
-                  autoComplete="username"
-                  required
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
-                />
-              </label>
-              <label className="block text-xs font-medium text-slate-300">
-                Password
-                <input
-                  type="password"
-                  autoComplete="current-password"
-                  required
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
-                />
-              </label>
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-60"
-              >
-                {submitting ? 'Signing in...' : 'Sign in'}
-              </button>
-            </form>
-
-            <div className="my-5 border-t border-slate-800" />
-            <h2 className="text-base font-semibold text-white">
-              Verify Backend Token
-            </h2>
-            <p className="mt-1 text-xs text-slate-400">
-              Test live authentication against{' '}
-              <code className="text-amber-300">{getApiBaseUrl()}/auth/me</code>.
-            </p>
-
-            <form onSubmit={handleTokenSubmit} className="mt-3 space-y-3">
-              <div>
-                <label
-                  htmlFor="bearer-token"
-                  className="block text-xs font-medium text-slate-300"
-                >
-                  Bearer JWT / Cognito ID Token
-                </label>
-                <textarea
-                  id="bearer-token"
-                  rows={4}
-                  value={bearerToken}
-                  onChange={(e) => setBearerToken(e.target.value)}
-                  placeholder="eyJhbGciOi..."
-                  className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-mono text-slate-100 placeholder:text-slate-600 focus:border-amber-500 focus:outline-none"
-                />
-              </div>
-
-              {error && (
-                <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-2.5 text-xs text-rose-300">
-                  {error}
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-60"
-              >
-                {submitting ? 'Verifying...' : 'Sign in with Token'}
-              </button>
-            </form>
-          </div>
-
-          <p className="mt-6 text-[11px] text-slate-500">
-            Live requests are authorized by the backend. Demo changes
-            stay in this tab.
-          </p>
-        </div>
-      </div>
-    </div>
+        </Card>
+      </main>
+    </>
   );
 }

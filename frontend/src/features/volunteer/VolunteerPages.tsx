@@ -1,3 +1,7 @@
+import { Truck, ClipboardList } from 'lucide-react';
+import { Card } from '../../components/ui/surfaces';
+import { PageIntro } from '../../components/PageIntro';
+import { Button } from '../../components/ui/button';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { DataModeBanner } from '../../components/DataModeBanner';
@@ -7,10 +11,8 @@ import { dispatchApi, dispatchError } from '../../services/dispatchService';
 import { scanQrToken } from '../../services/qrService';
 import type { Delivery, TaskOffer, VolunteerProfile } from '../../types/domain';
 
-const panel = 'rounded-xl border border-slate-200 bg-white p-5 shadow-sm';
-const primary = 'rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50';
-const secondary = 'rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 disabled:opacity-50';
-const input = 'block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm';
+const panel = 'rounded-2xl border border-border bg-card p-5 shadow-sm';
+const input = 'block w-full rounded-lg border border-input px-3 py-2 text-sm';
 const taskLabel = {
   ASSIGNED: 'Awaiting acceptance', PICKUP_PENDING: 'Awaiting QR pickup', IN_TRANSIT: 'In transit',
   DELIVERED: 'Delivered', EXPIRED: 'Expired', CANCELLED: 'Cancelled', EXCEPTION: 'Exception',
@@ -80,10 +82,8 @@ export function VolunteerOverviewPage() {
   return (
     <div className="space-y-5">
       <DataModeBanner useMock={isDemoSession} />
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold text-slate-900">Volunteer dispatch</h1>
-        <Link className={secondary} to="/volunteer/tasks">My tasks</Link>
-      </header>
+      <PageIntro title="Find a delivery" description="Choose a pickup you can make and bring the supplies to a shelter." icon={Truck}
+        action={<Button variant="outline" asChild><Link to="/volunteer/tasks">My deliveries</Link></Button>} />
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {loading && <p role="status">Loading volunteer profile…</p>}
       {!loading && (!profile || !profile.location) && !isDemoSession && (
@@ -98,43 +98,43 @@ export function VolunteerOverviewPage() {
               <option key={vehicle} value={vehicle}>{vehicle.toLowerCase()}</option>)}</select>
           </label>
           <label className="text-sm">Capacity in units<input className={input} name="capacity" type="number" defaultValue={10} min={1} max={5000} required /></label>
-          <button className={primary} disabled={busy}>Save and go available</button>
+          <Button disabled={busy}>Save and go available</Button>
         </form>
       )}
       {profile?.location && (
         <section className={`${panel} flex flex-wrap items-center justify-between gap-3`}>
           <div>
             <h2 className="font-semibold">{profile.name}</h2>
-            <p className="text-sm text-slate-600">{profile.vehicleType} · Capacity {profile.capacityUnits} units · {profile.status}</p>
+            <p className="text-sm text-muted-foreground">{profile.vehicleType} · Capacity {profile.capacityUnits} units · {profile.status}</p>
           </div>
-          <button className={secondary} disabled={busy} onClick={() => void run(async () => {
+          <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
             await api.setAvailability(profile.status === 'AVAILABLE' ? 'OFFLINE' : 'AVAILABLE');
             await refresh();
-          })}>{profile.status === 'AVAILABLE' ? 'Go offline' : 'Go available'}</button>
+          })}>{profile.status === 'AVAILABLE' ? 'Go offline' : 'Go available'}</Button>
         </section>
       )}
       {profile?.status === 'AVAILABLE' && (
         <section className="space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="font-semibold">Eligible pickups</h2>
-            <button className={secondary} disabled={busy} onClick={() => void run(refresh)}>Refresh pickups</button>
+          <div className="flex flex-wrap items-center justify-between gap-2 gap-3">
+            <h2 className="font-semibold">Available deliveries</h2>
+            <Button variant="outline" disabled={busy} onClick={() => void run(refresh)}>Refresh pickups</Button>
           </div>
-          {offers.length === 0 && !cursor && <p className="text-sm text-slate-600">There are no pickups available for you right now.</p>}
+          {offers.length === 0 && !cursor && <p className="text-sm text-muted-foreground">There are no pickups available for you right now.</p>}
           {offers.map((offer) => (
             <article className={`${panel} flex flex-wrap items-center justify-between gap-3`}
               key={`${offer.requestId}:${offer.itemType}:${offer.centerId}`}>
               <div>
                 <h3 className="font-semibold">{offer.quantity} × {offer.itemType.toLowerCase()} · {offer.shelterName}</h3>
-                <p className="text-sm text-slate-600">Pickup at {offer.centerName} · {offer.urgency.toLowerCase()} urgency</p>
+                <p className="text-sm text-muted-foreground">Pickup at {offer.centerName} · {offer.urgency.toLowerCase()} urgency</p>
               </div>
-              <button className={primary} disabled={busy} onClick={() => claim(offer)}>Claim pickup</button>
+              <Button disabled={busy} onClick={() => claim(offer)}>Take this delivery</Button>
             </article>
           ))}
-          {cursor && <button className={secondary} disabled={busy} onClick={() => void run(async () => {
+          {cursor && <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
             const page = await api.offers(cursor);
             setOffers((previous) => [...previous, ...page.data]);
             setCursor(page.nextCursor);
-          })}>Load more pickups</button>}
+          })}>Load more pickups</Button>}
         </section>
       )}
     </div>
@@ -168,19 +168,26 @@ export function VolunteerTasksPage() {
 
   return (
     <div className="space-y-4">
-      <Link className="text-sm underline" to="/volunteer">Back to dispatch</Link>
-      <h1 className="text-xl font-semibold">My tasks</h1>
+      <Link className="text-sm underline" to="/volunteer">Find a delivery</Link>
+      <PageIntro title="My deliveries" description="Open a delivery to see where to go and what to do next." icon={ClipboardList} />
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {loading && <p role="status">Loading tasks…</p>}
-      {!loading && tasks.length === 0 && !error && <p className="text-sm text-slate-600">You have no tasks yet.</p>}
+      {!loading && tasks.length === 0 && !error && (
+        <Card className="p-5">
+          <span className="mb-3 grid size-11 place-items-center rounded-xl bg-mint"><Truck aria-hidden /></span>
+          <h2 className="font-bold">You have no deliveries yet</h2>
+          <p className="my-2 text-sm text-muted-foreground">Choose an available pickup to get started.</p>
+          <Button asChild><Link to="/volunteer">Find a delivery</Link></Button>
+        </Card>
+      )}
       {tasks.map((task) => (
-        <Link key={task.deliveryId} className={`${panel} flex items-center justify-between gap-3 hover:border-slate-500`}
+        <Link key={task.deliveryId} className={`${panel} flex flex-wrap items-center justify-between gap-2 gap-3 hover:border-slate-500`}
           to={`/volunteer/tasks/${task.deliveryId}`}>
           <span>{task.quantity} × {task.itemType.toLowerCase()} · {task.centerId} → {task.shelterId}</span>
-          <span className="text-sm text-slate-600">{taskLabel[task.status]}</span>
+          <span className="text-sm text-muted-foreground">{taskLabel[task.status]}</span>
         </Link>
       ))}
-      {cursor && <button className={secondary} disabled={loading} onClick={() => void load(cursor)}>Load more tasks</button>}
+      {cursor && <Button variant="outline" disabled={loading} onClick={() => void load(cursor)}>Load more tasks</Button>}
     </div>
   );
 }
@@ -204,17 +211,17 @@ function PickupForm({ busy, onPickup }: { busy: boolean; onPickup: (token: strin
 
   return (
     <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); onPickup(token.trim()); }}>
-      <p className="text-sm text-slate-600">Scan the QR code on the bundle or enter its pickup token.</p>
-      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-      {scanning && <video ref={video} autoPlay muted playsInline className="max-h-64 w-full rounded-lg bg-slate-900" />}
-      <label className="block text-sm font-medium">Pickup QR token
+      <p className="text-sm text-muted-foreground">Scan the bundle’s QR code with your camera or enter its pickup code below.</p>
+      {error && <p role="alert" className="text-sm text-red-700">{error} Enter the pickup code below to continue.</p>}
+      {scanning && <video ref={video} autoPlay muted playsInline className="max-h-64 w-full rounded-lg bg-primary" />}
+      <label className="block text-sm font-medium">Pickup code
         <input className={input} required maxLength={128} value={token} onChange={(event) => setToken(event.target.value)} />
       </label>
-      <div className="flex gap-2">
-        <button className={primary} disabled={busy || !token.trim()}>Verify pickup</button>
-        <button className={secondary} type="button" disabled={busy} onClick={() => { setError(''); setScanning(!scanning); }}>
+      <div className="flex flex-wrap gap-2">
+        <Button disabled={busy || !token.trim()}>Verify pickup</Button>
+        <Button variant="outline" type="button" disabled={busy} onClick={() => { setError(''); setScanning(!scanning); }}>
           {scanning ? 'Stop camera' : 'Scan with camera'}
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -271,8 +278,8 @@ export function VolunteerTaskDetailPage() {
   const seconds = task ? Math.max(0, Math.ceil((Date.parse(task.expiresAt) - now) / 1000)) : 0;
   return (
     <div className="space-y-4">
-      <Link className="text-sm underline" to="/volunteer/tasks">Back to my tasks</Link>
-      <h1 className="text-xl font-semibold">Delivery task</h1>
+      <Link className="text-sm underline" to="/volunteer/tasks">Back to my deliveries</Link>
+      <PageIntro title="Delivery details" description="Pick up the supplies, then record what you drop off." icon={Truck} />
       {loading && <p role="status">Loading delivery…</p>}
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {task && (
@@ -281,33 +288,37 @@ export function VolunteerTaskDetailPage() {
             <h2 className="font-semibold">{task.quantity} × {task.itemType.toLowerCase()}</h2>
             <StatusBadge value={task.status} />
           </div>
-          <p className="text-sm text-slate-600">Centre {task.centerId} → shelter {task.shelterId} · Bundle {task.bundleId}</p>
+          <ol className="grid gap-2 sm:grid-cols-2">
+            <li className="rounded-xl bg-muted p-3"><strong className="block">1. Pick up</strong> Centre {task.centerId}</li>
+            <li className="rounded-xl bg-mint p-3"><strong className="block">2. Drop off</strong> Shelter {task.shelterId}</li>
+          </ol>
+          <p className="text-sm text-muted-foreground">Bundle {task.bundleId}</p>
           {(task.status === 'ASSIGNED' || task.status === 'PICKUP_PENDING') && (
             <>
               <p className="text-sm">{seconds ? `Pickup due in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : 'Pickup deadline passed.'}</p>
-              <div className="flex gap-2">
-                {task.status === 'ASSIGNED' && <button className={primary} disabled={busy || !seconds}
-                  onClick={() => void run(() => api.reservation(task, 'confirm'))}>Accept task</button>}
-                <button className={secondary} disabled={busy} onClick={() => void run(() => api.reservation(task, 'cancel'))}>Cancel reservation</button>
+              <div className="flex flex-wrap gap-2">
+                {task.status === 'ASSIGNED' && <Button disabled={busy || !seconds}
+                  onClick={() => void run(() => api.reservation(task, 'confirm'))}>Accept delivery</Button>}
+                <Button variant="outline" disabled={busy} onClick={() => void run(() => api.reservation(task, 'cancel'))}>Cancel delivery</Button>
               </div>
               {task.status === 'PICKUP_PENDING' && seconds > 0 && <PickupForm busy={busy} onPickup={(token) => void run(() => api.pickup(id, token))} />}
             </>
           )}
           {task.status === 'IN_TRANSIT' && (
             <>
-              <p className="text-sm">{task.deliveredQuantity} received · {task.remainingQuantity} in custody</p>
+              <p className="text-sm">{task.deliveredQuantity} received · {task.remainingQuantity} still with you</p>
               {task.reallocationRequired && <p role="status" className="text-sm text-amber-800">Dispatch is arranging a new shelter for the remaining units. Keep them in your custody.</p>}
               {task.pendingReceipt ? <p className="text-sm">Awaiting shelter confirmation for {task.pendingReceipt.reportedQuantity} {task.pendingReceipt.reportedQuantity === 1 ? 'unit' : 'units'}.</p> : !task.reallocationRequired &&
                 <form onSubmit={report} className="space-y-3">
                   <label className="block text-sm">Units dropped off<input className={input} name="quantity" type="number" min={1}
                     max={task.remainingQuantity} defaultValue={task.remainingQuantity} key={task.remainingQuantity} required /></label>
                   <label className="block text-sm">Drop-off notes<textarea className={input} name="notes" maxLength={500} /></label>
-                  <button className={primary} disabled={busy}>Report drop-off</button>
+                  <Button disabled={busy}>Report drop-off</Button>
                 </form>}
             </>
           )}
           {task.status === 'DELIVERED' && <p className="text-sm text-emerald-700">The shelter confirmed all {task.deliveredQuantity} units.</p>}
-          <button className={secondary} disabled={busy} onClick={() => void run(async () => {})}>Refresh task</button>
+          <Button variant="outline" disabled={busy} onClick={() => void run(async () => {})}>Refresh delivery</Button>
         </section>
       )}
     </div>

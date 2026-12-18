@@ -1,3 +1,7 @@
+import { Dialog } from '../../components/ui/dialog';
+import { PackageCheck, Boxes, QrCode } from 'lucide-react';
+import { PageIntro } from '../../components/PageIntro';
+import { Button } from '../../components/ui/button';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { DataModeBanner } from '../../components/DataModeBanner';
@@ -150,8 +154,41 @@ export function CentreOverviewPage() {
         }}
       />
 
+      <PageIntro title="Check donations" description="Review new donations and add the items you accept to stock." icon={PackageCheck} action={
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Collection centre"
+            value={centerId}
+            onChange={(e) => setCenterId(e.target.value)}
+            className="rounded-lg border border-input bg-white px-3 py-2 text-xs font-medium text-slate-800"
+          >
+            {centres.length > 0 ? (
+              centres.map((c) => (
+                <option key={c.centerId} value={c.centerId}>
+                  {c.name} ({c.centerId})
+                </option>
+              ))
+            ) : (
+              <option value={centerId}>{centerId}</option>
+            )}
+          </select>
+          <Link
+            to="/centre/inventory"
+            className="rounded-lg border border-input bg-white px-3 py-2 text-xs font-medium text-foreground hover:bg-muted/50"
+          >
+            View stock
+          </Link>
+          <Link
+            to="/centre/bundles"
+            className="rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-white hover:bg-primary/90"
+          >
+            View QR bundles
+          </Link>
+        </div>
+      } />
+
       {!useMock && (
-        <form className="flex items-end gap-3" onSubmit={async (event) => {
+        <form className="flex flex-wrap items-end gap-3" onSubmit={async (event) => {
           event.preventDefault();
           setError(null);
           try {
@@ -166,126 +203,40 @@ export function CentreOverviewPage() {
             <input className="ml-2 rounded border px-2 py-1" required value={lookupId}
               onChange={(event) => setLookupId(event.target.value)} />
           </label>
-          <button type="submit" className="rounded border px-3 py-1">Find donation</button>
+          <Button variant="outline" type="submit" className="rounded border px-3 py-1">Find donation</Button>
         </form>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-slate-900">
-            Collection Centre — Verification Queue
-          </h1>
-          <p className="text-sm text-slate-600">
-            Inspect incoming donations and atomically commit accepted items into
-            centre inventory.
-          </p>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={centerId}
-            onChange={(e) => setCenterId(e.target.value)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800"
-          >
-            {centres.length > 0 ? (
-              centres.map((c) => (
-                <option key={c.centerId} value={c.centerId}>
-                  {c.name} ({c.centerId})
-                </option>
-              ))
-            ) : (
-              <option value={centerId}>{centerId}</option>
-            )}
-          </select>
-          <Link
-            to="/centre/inventory"
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-          >
-            Inventory Ledger →
-          </Link>
-          <Link
-            to="/centre/bundles"
-            className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800"
-          >
-            QR Bundles →
-          </Link>
-        </div>
-      </div>
-
-      {/* Live Inventory Snapshot */}
-      <div className="grid gap-4 sm:grid-cols-2">
-        {inventory.map((stock) => (
-          <div
-            key={stock.itemType}
-            className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-semibold text-slate-900">
-                {stock.itemType} Stock ({centerId})
-              </span>
-              <span className="text-xs font-mono text-slate-500">
-                Total Received: {stock.totalReceived}
-              </span>
-            </div>
-            <div className="mt-3 grid grid-cols-4 gap-2 text-center">
-              <div className="rounded-lg bg-emerald-50 p-2">
-                <p className="text-lg font-bold text-emerald-800">
-                  {stock.available}
-                </p>
-                <p className="text-[11px] text-emerald-700">Available</p>
-              </div>
-              <div className="rounded-lg bg-amber-50 p-2">
-                <p className="text-lg font-bold text-amber-800">
-                  {stock.reserved}
-                </p>
-                <p className="text-[11px] text-amber-700">Reserved</p>
-              </div>
-              <div className="rounded-lg bg-indigo-50 p-2">
-                <p className="text-lg font-bold text-indigo-800">
-                  {stock.pickedUp}
-                </p>
-                <p className="text-[11px] text-indigo-700">Picked Up</p>
-              </div>
-              <div className="rounded-lg bg-sky-50 p-2">
-                <p className="text-lg font-bold text-sky-800">
-                  {stock.delivered}
-                </p>
-                <p className="text-[11px] text-sky-700">Delivered</p>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
 
       {error && (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800">
+        <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800">
           {error}
         </div>
       )}
       {notice && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800">
+        <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800">
           {notice}
         </div>
       )}
 
       {/* Pending Donations Table */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-          <h2 className="text-base font-semibold text-slate-900">
-            Pending Verification ({pendingDonations.length})
+      <section tabIndex={0} aria-label="Donations to check" className="rounded-2xl border border-border bg-card shadow-sm overflow-x-auto">
+        <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-bold text-foreground">
+            Donations to check ({pendingDonations.length})
           </h2>
         </div>
 
         {loading ? (
-          <p className="p-6 text-sm text-slate-500">Loading queue...</p>
+          <p className="p-6 text-sm text-muted-foreground">Loading queue...</p>
         ) : pendingDonations.length === 0 ? (
-          <p className="p-6 text-sm text-slate-500">
-            All donations have been processed. Submit a new donation in the
-            Donor Portal to verify more stock.
+          <p className="p-6 text-sm text-muted-foreground">
+            There are no donations waiting to be checked.
           </p>
         ) : (
-          <table className="min-w-full divide-y divide-slate-200 text-sm">
-            <thead className="bg-slate-50 text-left text-xs font-semibold text-slate-600">
+          <table className="w-full min-w-[34rem] divide-y divide-slate-200 text-sm">
+            <thead className="bg-muted/50 text-left text-xs font-semibold text-muted-foreground">
               <tr>
                 <th className="px-4 py-3">Donation</th>
                 <th className="px-4 py-3">Items</th>
@@ -298,32 +249,32 @@ export function CentreOverviewPage() {
               {pendingDonations.map((d) => (
                 <tr key={d.donationId}>
                   <td className="px-4 py-3">
-                    <p className="font-mono text-xs font-semibold text-slate-900">
+                    <p className="font-mono text-xs font-semibold text-foreground">
                       {d.donationId}
                     </p>
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-xs text-muted-foreground">
                       {d.donorName || d.donorId}
                     </p>
                   </td>
-                  <td className="px-4 py-3 text-slate-700">
+                  <td className="px-4 py-3 text-foreground">
                     {d.items
                       .map((i) => `${i.quantity}× ${i.itemType}`)
                       .join(', ')}
                   </td>
-                  <td className="px-4 py-3 text-xs text-slate-600">
+                  <td className="px-4 py-3 text-xs text-muted-foreground">
                     {d.fulfilmentMethod}
                   </td>
                   <td className="px-4 py-3">
                     <StatusBadge value={d.status} />
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <button
+                    <Button variant="outline"
                       type="button"
                       onClick={() => openVerifyModal(d)}
                       className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-400"
                     >
                       Inspect &amp; Verify
-                    </button>
+                    </Button>
                   </td>
                 </tr>
               ))}
@@ -332,22 +283,67 @@ export function CentreOverviewPage() {
         )}
       </section>
 
+      {/* Live Inventory Snapshot */}
+      <div className="grid gap-4 sm:grid-cols-2">
+        {inventory.map((stock) => (
+          <div
+            key={stock.itemType}
+            className="rounded-2xl border border-border bg-card p-4 shadow-sm"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm font-semibold text-foreground">
+                {stock.itemType} Stock ({centerId})
+              </span>
+              <span className="text-xs font-mono text-muted-foreground">
+                Total Received: {stock.totalReceived}
+              </span>
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-2 xl:grid-cols-4 text-center">
+              <div className="rounded-lg bg-emerald-50 p-2">
+                <p className="text-lg font-bold text-emerald-800">
+                  {stock.available}
+                </p>
+                <p className="text-xs text-emerald-700">Available</p>
+              </div>
+              <div className="rounded-lg bg-amber-50 p-2">
+                <p className="text-lg font-bold text-amber-800">
+                  {stock.reserved}
+                </p>
+                <p className="text-xs text-amber-700">Reserved</p>
+              </div>
+              <div className="rounded-lg bg-indigo-50 p-2">
+                <p className="text-lg font-bold text-indigo-800">
+                  {stock.pickedUp}
+                </p>
+                <p className="text-xs text-indigo-700">Picked Up</p>
+              </div>
+              <div className="rounded-lg bg-sky-50 p-2">
+                <p className="text-lg font-bold text-sky-800">
+                  {stock.delivered}
+                </p>
+                <p className="text-xs text-sky-700">Delivered</p>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
       {/* Recently Verified / Rejected */}
       {completedDonations.length > 0 && (
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-sm font-semibold text-slate-900">
+        <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+          <h2 className="text-sm font-semibold text-foreground">
             Recently Processed
           </h2>
           <ul className="mt-3 space-y-2 text-xs">
             {completedDonations.slice(0, 5).map((d) => (
               <li
                 key={d.donationId}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/50 px-3 py-2"
               >
                 <span className="font-mono font-semibold text-slate-800">
                   {d.donationId}
                 </span>
-                <span className="text-slate-600">
+                <span className="text-muted-foreground">
                   {(d.verifiedItems || d.items)
                     .map((i) => `${i.quantity}× ${i.itemType}`)
                     .join(', ')}
@@ -359,39 +355,23 @@ export function CentreOverviewPage() {
         </section>
       )}
 
-      {/* Verification Modal */}
       {verifying && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-slate-900">
-                Verify Donation {verifying.donationId}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setVerifying(null)}
-                className="text-sm text-slate-500 hover:text-slate-800"
-              >
-                ✕
-              </button>
-            </div>
-
-            <p className="text-xs text-slate-600">
-              Confirm actual physical quantities accepted at{' '}
-              <span className="font-semibold">{centerId}</span> before
-              committing to inventory.
-            </p>
-
+        <Dialog open busy={submitting} onClose={() => setVerifying(null)}
+          title={`Check donation ${verifying.donationId}`}
+          description={`Count the items you can accept at ${centerId} before adding them to stock.`}>
+          <div className="space-y-4">
+            {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-900">{error}</p>}
             <div className="space-y-2.5">
               {verifiedItems.map((item, idx) => (
                 <div
                   key={idx}
-                  className="grid grid-cols-3 gap-3 items-center rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs"
+                  className="grid grid-cols-3 gap-3 items-center rounded-lg border border-slate-200 bg-muted/50 p-2.5 text-xs"
                 >
                   <span className="font-semibold text-slate-800">
                     {item.itemType}
                   </span>
                   <input
+                    aria-label={`Accepted quantity for ${item.itemType.toLowerCase()} ${idx + 1}`}
                     type="number"
                     min={0}
                     value={item.quantity}
@@ -410,46 +390,46 @@ export function CentreOverviewPage() {
                         ),
                       )
                     }
-                    className="rounded border border-slate-300 bg-white px-2 py-1 text-sm"
+                    className="min-h-11 min-w-0 w-full rounded-xl border border-input bg-white px-2 py-1 text-base"
                   />
-                  <span className="text-slate-600">{item.condition}</span>
+                  <span className="text-muted-foreground">{item.condition}</span>
                 </div>
               ))}
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700">
+              <label htmlFor="centre-field-1" className="block text-xs font-medium text-foreground">
                 Inspection Notes
               </label>
-              <textarea
+              <textarea id="centre-field-1"
                 rows={2}
                 value={verifyNotes}
                 onChange={(e) => setVerifyNotes(e.target.value)}
                 placeholder="Condition check passed; dry and packed"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-lg border border-input px-3 py-2 text-sm"
               />
             </div>
 
             <div className="flex flex-wrap justify-end gap-2 pt-2">
-              <button
+              <Button variant="outline"
                 type="button"
                 disabled={submitting}
                 onClick={() => void handleVerifyDecision('REJECT')}
                 className="rounded-lg border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
               >
                 Reject Goods
-              </button>
-              <button
+              </Button>
+              <Button variant="outline"
                 type="button"
                 disabled={submitting}
                 onClick={() => void handleVerifyDecision('ACCEPT')}
                 className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
               >
                 {submitting ? 'Committing...' : 'Accept & Add to Inventory'}
-              </button>
+              </Button>
             </div>
           </div>
-        </div>
+        </Dialog>
       )}
     </div>
   );
@@ -549,20 +529,13 @@ export function CentreInventoryPage() {
     <div className="space-y-6">
       <DataModeBanner useMock={useMock} />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-slate-900">
-            Centre Inventory Ledger
-          </h1>
-          <p className="text-sm text-slate-600">
-            Enforces <code>totalReceived = available + reserved + pickedUp + delivered</code>.
-          </p>
-        </div>
+      <PageIntro title="Centre stock" description="See which supplies are ready, set aside, out for delivery, or delivered." icon={Boxes} action={
         <div className="flex items-center gap-2">
           <select
+            aria-label="Collection centre"
             value={centerId}
             onChange={(e) => setCenterId(e.target.value)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium"
+            className="rounded-lg border border-input bg-white px-3 py-2 text-xs font-medium"
           >
             {centres.map((c) => (
               <option key={c.centerId} value={c.centerId}>
@@ -572,19 +545,19 @@ export function CentreInventoryPage() {
           </select>
           <Link
             to="/centre"
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700"
+            className="rounded-lg border border-input bg-white px-3 py-2 text-xs font-medium text-foreground"
           >
             ← Queue
           </Link>
         </div>
-      </div>
+      } />
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+      <div tabIndex={0} role="region" aria-label="Centre stock table" className="overflow-x-auto rounded-2xl border border-border bg-card shadow-sm">
         {loading ? (
-          <p className="p-6 text-sm text-slate-500">Loading stock ledger...</p>
+          <p className="p-6 text-sm text-muted-foreground">Loading stock ledger...</p>
         ) : (
-          <table className="min-w-full divide-y divide-slate-200 text-sm">
-            <thead className="bg-slate-50 text-left text-xs font-semibold text-slate-600">
+          <table className="w-full min-w-[34rem] divide-y divide-slate-200 text-sm">
+            <thead className="bg-muted/50 text-left text-xs font-semibold text-muted-foreground">
               <tr>
                 <th className="px-4 py-3">Item Type</th>
                 <th className="px-4 py-3">Available</th>
@@ -602,7 +575,7 @@ export function CentreInventoryPage() {
                 const balanced = sum === row.totalReceived;
                 return (
                   <tr key={row.itemType}>
-                    <td className="px-4 py-3 font-semibold text-slate-900">
+                    <td className="px-4 py-3 font-semibold text-foreground">
                       {row.itemType}
                     </td>
                     <td className="px-4 py-3 text-emerald-700 font-semibold">
@@ -613,12 +586,12 @@ export function CentreInventoryPage() {
                       {row.pickedUp}
                     </td>
                     <td className="px-4 py-3 text-sky-700">{row.delivered}</td>
-                    <td className="px-4 py-3 font-semibold text-slate-900">
+                    <td className="px-4 py-3 font-semibold text-foreground">
                       {row.totalReceived}
                     </td>
                     <td className="px-4 py-3">
                       <span
-                        className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                        className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${
                           balanced
                             ? 'bg-emerald-100 text-emerald-800'
                             : 'bg-rose-100 text-rose-800'
@@ -637,47 +610,47 @@ export function CentreInventoryPage() {
 
       <form
         onSubmit={handleAdjust}
-        className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4"
+        className="rounded-2xl border border-border bg-card p-5 shadow-sm space-y-4"
       >
-        <h2 className="text-base font-semibold text-slate-900">
+        <h2 className="text-lg font-bold text-foreground">
           Documented Stock Adjustment
         </h2>
 
         <div className="grid gap-4 sm:grid-cols-4">
           <div>
-            <label className="block text-xs font-medium text-slate-700">
+            <label htmlFor="centre-field-2" className="block text-xs font-medium text-foreground">
               Item Type
             </label>
-            <select
+            <select id="centre-field-2"
               value={itemType}
               onChange={(e) => setItemType(e.target.value as ItemType)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="mt-1 w-full rounded-lg border border-input px-3 py-2 text-sm"
             >
               <option value="BLANKET">BLANKET</option>
               <option value="JACKET">JACKET</option>
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-700">
+            <label htmlFor="centre-field-3" className="block text-xs font-medium text-foreground">
               Quantity Delta
             </label>
-            <input
+            <input id="centre-field-3"
               type="number"
               value={delta}
               onChange={(e) => setDelta(Number(e.target.value) || 0)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="mt-1 w-full rounded-lg border border-input px-3 py-2 text-sm"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-700">
+            <label htmlFor="centre-field-4" className="block text-xs font-medium text-foreground">
               Reason
             </label>
-            <select
+            <select id="centre-field-4"
               value={reason}
               onChange={(e) =>
                 setReason(e.target.value as StockAdjustmentReason)
               }
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="mt-1 w-full rounded-lg border border-input px-3 py-2 text-sm"
             >
               <option value="AUDIT_ADJUSTMENT">Audit Adjustment</option>
               <option value="DAMAGED">Damaged Goods</option>
@@ -685,36 +658,36 @@ export function CentreInventoryPage() {
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-700">
+            <label htmlFor="centre-field-5" className="block text-xs font-medium text-foreground">
               Reference ID (Optional)
             </label>
-            <input
+            <input id="centre-field-5"
               type="text"
               value={referenceId}
               onChange={(e) => setReferenceId(e.target.value)}
               placeholder="e.g., D101"
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="mt-1 w-full rounded-lg border border-input px-3 py-2 text-sm"
             />
           </div>
         </div>
 
         {error && (
-          <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+          <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
             {error}
           </div>
         )}
         {notice && (
-          <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+          <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
             {notice}
           </div>
         )}
 
-        <button
+        <Button
           type="submit"
-          className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+          className="rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white hover:bg-primary/90"
         >
           Record Stock Movement
-        </button>
+        </Button>
       </form>
     </div>
   );
@@ -816,21 +789,13 @@ export function CentreBundlesPage() {
     <div className="space-y-6">
       <DataModeBanner useMock={useMock} />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-slate-900">
-            QR-Coded Relief Bundles
-          </h1>
-          <p className="text-sm text-slate-600">
-            Generate traceable bundles encoding only an opaque{' '}
-            <code>qrTokenId</code> (no PII).
-          </p>
-        </div>
+      <PageIntro title="QR bundles" description="Pack supplies together and create a code to scan at pickup." icon={QrCode} action={
         <div className="flex items-center gap-2">
           <select
+            aria-label="Collection centre"
             value={centerId}
             onChange={(e) => setCenterId(e.target.value)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium"
+            className="rounded-lg border border-input bg-white px-3 py-2 text-xs font-medium"
           >
             {centres.map((c) => (
               <option key={c.centerId} value={c.centerId}>
@@ -840,83 +805,83 @@ export function CentreBundlesPage() {
           </select>
           <Link
             to="/centre"
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700"
+            className="rounded-lg border border-input bg-white px-3 py-2 text-xs font-medium text-foreground"
           >
             ← Queue
           </Link>
         </div>
-      </div>
+      } />
 
       <form
         onSubmit={handleCreateBundle}
-        className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4"
+        className="rounded-2xl border border-border bg-card p-5 shadow-sm space-y-4"
       >
-        <h2 className="text-base font-semibold text-slate-900">
+        <h2 className="text-lg font-bold text-foreground">
           Pack New QR Bundle
         </h2>
         <div className="grid gap-4 sm:grid-cols-4 items-end">
           <div>
-            <label className="block text-xs font-medium text-slate-700">
+            <label htmlFor="centre-field-6" className="block text-xs font-medium text-foreground">
               Item Type
             </label>
-            <select
+            <select id="centre-field-6"
               value={itemType}
               onChange={(e) => setItemType(e.target.value as ItemType)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="mt-1 w-full rounded-lg border border-input px-3 py-2 text-sm"
             >
               <option value="BLANKET">BLANKET</option>
               <option value="JACKET">JACKET</option>
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-700">
+            <label htmlFor="centre-field-7" className="block text-xs font-medium text-foreground">
               Bundle Quantity
             </label>
-            <input
+            <input id="centre-field-7"
               type="number"
               min={1}
               value={quantity}
               onChange={(e) => setQuantity(Math.max(1, Number(e.target.value) || 1))}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="mt-1 w-full rounded-lg border border-input px-3 py-2 text-sm"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-700">
+            <label htmlFor="centre-field-8" className="block text-xs font-medium text-foreground">
               Source Donation (Optional)
             </label>
-            <input
+            <input id="centre-field-8"
               type="text"
               value={donationId}
               onChange={(e) => setDonationId(e.target.value)}
               placeholder="e.g., D100"
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="mt-1 w-full rounded-lg border border-input px-3 py-2 text-sm"
             />
           </div>
-          <button
+          <Button
             type="submit"
             disabled={submitting || !centerId}
-            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+            className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary/90 disabled:opacity-60"
           >
             {submitting ? 'Generating...' : 'Generate Bundle & QR'}
-          </button>
+          </Button>
         </div>
 
         {error && (
-          <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+          <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
             {error}
           </div>
         )}
         {notice && (
-          <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+          <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
             {notice}
           </div>
         )}
       </form>
 
       {loading ? (
-        <p className="text-sm text-slate-500">Loading bundles...</p>
+        <p className="text-sm text-muted-foreground">Loading bundles...</p>
       ) : bundles.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
+        <div className="rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground">
           No bundles packed at {centerId} yet.
         </div>
       ) : (
@@ -924,11 +889,11 @@ export function CentreBundlesPage() {
           {bundles.map((bundle) => (
             <div
               key={bundle.bundleId}
-              className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm flex items-start justify-between gap-4"
+              className="rounded-2xl border border-border bg-card p-4 shadow-sm flex items-start justify-between gap-4"
             >
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-sm font-semibold text-slate-900">
+                  <span className="font-mono text-sm font-semibold text-foreground">
                     {bundle.bundleId}
                   </span>
                   <StatusBadge value={bundle.status} />
@@ -937,11 +902,11 @@ export function CentreBundlesPage() {
                   {bundle.quantity}× {bundle.itemType}
                 </p>
                 {bundle.donationId && (
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-muted-foreground">
                     Donation: {bundle.donationId}
                   </p>
                 )}
-                <p className="text-[11px] text-slate-400">
+                <p className="text-xs text-slate-400">
                   {new Date(bundle.createdAt).toLocaleString()}
                 </p>
               </div>
