@@ -131,9 +131,10 @@ Spend the first **30 minutes** agreeing on these 6 items so nobody gets blocked 
 - [x] Demo intake, verification, stock updates, QR generation, and shelter request creation pass a smoke test.
 - [ ] Donor creates donation with image → Centre verifies → `available` and `totalReceived` increment atomically + QR bundle is created.
 - [x] Shelter creates a `CRITICAL` request → appears in `GET /requests/open` ordered by priority. Verified by backend integration tests.
-- [ ] `GET /centres/nearby` returns centres across geohash cell boundaries.
+- [x] `GET /centres/nearby` returns centres across geohash cell boundaries. Verified by backend integration tests.
+- [x] Track C also covers volunteer proximity and availability, plus unit tests for geohash boundaries and donation state transitions.
 
-Both builds and type checks and all 48 backend tests passed after the repository repair. Photo uploads, the automatic centre donation queue, QR bundles, and stock reductions are available in demo mode. Live Phase 1 acceptance still requires the upload and bundle endpoints, nearby queries, and a backend seed script.
+Both builds and type checks and all 48 backend tests passed after the repository repair. Photo uploads, the automatic centre donation queue, QR bundles, and stock reductions are available in demo mode. Live Phase 1 acceptance still requires the upload and bundle endpoints and a backend seed script.
 
 ---
 

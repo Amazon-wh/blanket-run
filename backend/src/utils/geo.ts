@@ -242,85 +242,48 @@ export function chooseGeohashPrecision(radiusKm: number): number {
   return 3;
 }
 
-function minDistanceToBoundsKm(origin: GeoPoint, bounds: GeohashBounds): number {
-  const clampedLat = Math.min(
-    Math.max(origin.latitude, bounds.minLat),
-    bounds.maxLat,
-  );
-  const clampedLon = Math.min(
-    Math.max(origin.longitude, bounds.minLon),
-    bounds.maxLon,
-  );
-  return haversineDistanceKm(origin, {
-    latitude: clampedLat,
-    longitude: clampedLon,
-  });
-}
-
-/**
- * Returns all geohash cells (at the configured GSI precision, default 4)
- * whose bounding boxes intersect the search circle (latitude, longitude, radiusKm).
- */
+/** Returns the geohash cells covering a conservative spherical search rectangle. */
 export function getGeohashCellsForRadius(
   latitude: number,
   longitude: number,
   radiusKm: number,
   precision = 4,
+  maxCells = 1024,
 ): string[] {
-  const origin: GeoPoint = { latitude, longitude };
-  validateGeoPoint(origin);
-  if (!Number.isFinite(radiusKm) || radiusKm < 0) {
-    throw new RangeError(`Invalid radiusKm ${radiusKm}; must be >= 0.`);
-  }
-
+  validateGeoPoint({ latitude, longitude });
+  if (!Number.isFinite(radiusKm) || radiusKm < 0) throw new RangeError('Invalid radius');
   const centerHash = encodeGeohash(latitude, longitude, precision);
-  if (radiusKm === 0) {
-    return [centerHash];
-  }
+  if (radiusKm === 0) return [centerHash];
 
   const { bounds } = decodeGeohash(centerHash);
-  const latCellSpan = bounds.maxLat - bounds.minLat;
-  const lonCellSpan = bounds.maxLon - bounds.minLon;
+  const latSpan = bounds.maxLat - bounds.minLat;
+  const lonSpan = bounds.maxLon - bounds.minLon;
+  const angular = radiusKm / EARTH_RADIUS_KM;
+  const latDelta = angular * RAD_TO_DEG;
+  const minLat = Math.max(-90, latitude - latDelta);
+  const maxLat = Math.min(90, latitude + latDelta);
+  const lonDelta = minLat === -90 || maxLat === 90
+    ? 180
+    : Math.asin(Math.min(1, Math.sin(angular) / Math.cos(latitude * DEG_TO_RAD))) * RAD_TO_DEG;
 
-  const latDeltaDeg = (radiusKm / EARTH_RADIUS_KM) * RAD_TO_DEG;
-  const cosLat = Math.cos(latitude * DEG_TO_RAD);
-  const lonDeltaDeg =
-    cosLat > 1e-6 ? Math.min(180, latDeltaDeg / cosLat) : 180;
+  const firstLat = Math.max(0, Math.floor((minLat + 90 - 1e-10) / latSpan));
+  const lastLat = Math.min(180 / latSpan - 1, Math.floor((maxLat + 90 + 1e-10) / latSpan));
+  const firstLon = Math.floor((longitude + 180 - lonDelta - 1e-10) / lonSpan);
+  const lonCount = Math.min(360 / lonSpan,
+    Math.floor((longitude + 180 + lonDelta + 1e-10) / lonSpan) - firstLon + 1);
+  if ((lastLat - firstLat + 1) * lonCount > maxCells) throw new RangeError('Too many geohash cells');
 
-  const latSteps = Math.ceil(latDeltaDeg / latCellSpan) + 1;
-  const lonSteps = Math.ceil(lonDeltaDeg / lonCellSpan) + 1;
-
-  // Safety cap for extreme polar/global queries
-  const maxSteps = 50;
-  const clampedLatSteps = Math.min(latSteps, maxSteps);
-  const clampedLonSteps = Math.min(lonSteps, maxSteps);
-
-  const cells = new Set<string>([centerHash]);
-  const centerDecoded = decodeGeohash(centerHash);
-
-  for (let i = -clampedLatSteps; i <= clampedLatSteps; i += 1) {
-    const sampleLat = centerDecoded.latitude + i * latCellSpan;
-    if (sampleLat < -90 || sampleLat > 90) {
-      continue;
-    }
-
-    for (let j = -clampedLonSteps; j <= clampedLonSteps; j += 1) {
-      const sampleLon = normalizeLongitude(
-        centerDecoded.longitude + j * lonCellSpan,
-      );
-      const cellHash = encodeGeohash(sampleLat, sampleLon, precision);
-      if (cells.has(cellHash)) {
-        continue;
-      }
-
-      const cellDecoded = decodeGeohash(cellHash);
-      if (minDistanceToBoundsKm(origin, cellDecoded.bounds) <= radiusKm + 1e-6) {
-        cells.add(cellHash);
-      }
+  const cells: string[] = [];
+  for (let lat = firstLat; lat <= lastLat; lat += 1) {
+    for (let lon = firstLon; lon < firstLon + lonCount; lon += 1) {
+      cells.push(encodeGeohash(
+        -90 + (lat + 0.5) * latSpan,
+        normalizeLongitude(-180 + (lon + 0.5) * lonSpan),
+        precision,
+      ));
     }
   }
-
-  return [...cells];
+  return cells;
 }
 
 /**
