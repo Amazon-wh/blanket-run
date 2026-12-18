@@ -63,7 +63,7 @@ export function AppShell() {
     setApiStatus('checking');
     try {
       const res = await apiClient.checkHealth();
-      setApiStatus(res.status === 'ok' ? 'online' : 'offline');
+      setApiStatus(res.status === 'healthy' || res.status === 'ok' ? 'online' : 'offline');
       setApiTimestamp(res.timestamp ?? null);
     } catch {
       setApiStatus('offline');

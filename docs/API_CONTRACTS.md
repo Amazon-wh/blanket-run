@@ -58,8 +58,9 @@ Public liveness check for local dev, API Gateway + Lambda, and frontend connecti
 - **Response `200`:**
 ```json
 {
-  "status": "ok",
-  "service": "blanket-run-api",
+  "success": true,
+  "status": "healthy",
+  "service": "blanket-run-backend",
   "timestamp": "2026-12-17T14:00:00.000Z"
 }
 ```

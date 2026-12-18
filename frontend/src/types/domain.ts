@@ -265,7 +265,7 @@ export interface Delivery {
 }
 
 export interface HealthResponse {
-  status: 'ok' | string;
+  status: string;
   service: string;
   timestamp: string;
 }
