@@ -1,5 +1,6 @@
 import { CognitoJwtVerifier } from 'aws-jwt-verify';
 import { env } from '../config/env.js';
+import { ApiError } from '../utils/ApiError.js';
 
 let verifier:
   | ReturnType<typeof CognitoJwtVerifier.create>
@@ -7,7 +8,7 @@ let verifier:
 
 function getVerifier() {
   if (!env.COGNITO_USER_POOL_ID || !env.COGNITO_CLIENT_ID) {
-    throw new Error('Cognito configuration is missing');
+    throw ApiError.internal('Authentication service is not configured');
   }
 
   if (!verifier) {
