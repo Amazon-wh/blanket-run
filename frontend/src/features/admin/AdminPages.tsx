@@ -52,7 +52,7 @@ export function AdminOverviewPage() {
       </Alert>}
       <div className="work-grid">
         <section className="paper-panel space-y-4 p-4 sm:p-5">
-          <SectionTitle title="Needs attention" icon={ClipboardList} />
+          <SectionTitle title="Needs attention" description="Open an urgent request or a delivery flagged for review to see what action is needed." icon={ClipboardList} />
           {!isDemoSession && snapshot && <OperationsAlerts deliveries={snapshot.activeDeliveries} />}
           {snapshot && !urgent.length && !interventions.length && <p className="rounded-xl bg-mint p-3">{t('No urgent requests or deliveries to review.')}</p>}
           {urgent.length > 0 && <div>
@@ -167,7 +167,7 @@ export function AdminAnalyticsPage() {
           { label: 'Fulfilled requests', value: snapshot.requests.fulfilled.toLocaleString() },
         ]} />
         <div className="grid gap-4 min-[1200px]:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
-          <Card className="space-y-3 p-5">
+          <Card className="space-y-3 bg-sky/50 p-5">
             <SectionTitle title="Delivery performance" />
             <p className="font-display text-4xl font-semibold tabular-nums">{(snapshot.completionRate * 100).toFixed(1)}%</p>
             <p className="text-sm text-muted-foreground">{t('Share of reserved items that reached shelters.')}</p>
@@ -177,8 +177,8 @@ export function AdminAnalyticsPage() {
               <div className="flex justify-between gap-3"><dt>{t('Requests tracked')}</dt><dd className="font-bold">{snapshot.requests.total}</dd></div>
             </dl>
           </Card>
-          <Card className="space-y-4 p-5">
-            <SectionTitle title="Supplies still needed" />
+          <Card className="space-y-4 bg-clay/50 p-5">
+            <SectionTitle title="Supplies still needed" description="These quantities are still outstanding across shelter requests." />
             {snapshot.unfulfilledDemand.map((line) => <div key={line.itemType}>
               <p className="flex justify-between gap-3 font-bold"><span>{t(line.itemType)}</span><span className="tabular-nums">{line.quantity.toLocaleString()}</span></p>
               <div aria-hidden className="mt-1.5 h-3 overflow-hidden rounded-full bg-muted">

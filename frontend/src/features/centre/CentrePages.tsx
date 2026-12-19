@@ -208,7 +208,7 @@ export function CentreOverviewPage() {
 
       <div className="work-grid">
         <section className="paper-panel p-4 sm:p-5" aria-label={t('Donations to check')}>
-          <SectionTitle title="Donations to check" />
+          <SectionTitle title="Donations to check" description="Open a donation and count the items you accept. Accepted items are added to centre stock." />
           <div className="mt-4">
             {!useMock && (
               <form className="mb-3 flex flex-wrap items-end gap-2 rounded-xl bg-muted p-3" onSubmit={async (event) => {
@@ -267,7 +267,7 @@ export function CentreOverviewPage() {
 
       {/* Recently Verified / Rejected */}
       {completedDonations.length > 0 && (
-        <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+        <section className="paper-panel p-5">
           <h2 className="text-sm font-semibold text-foreground">
             Recently Processed
           </h2>
@@ -495,7 +495,7 @@ export function CentreInventoryPage() {
 
       <div className="work-grid">
       <section className="space-y-3">
-        <SectionTitle title="Stock by item" />
+        <SectionTitle title="Stock by item" description="Ready to send is stock you can use now. Set aside is stock reserved for a delivery." />
         {loading && <p role="status">{t('Loading stock…')}</p>}
         {!loading && inventory.length === 0 && <p className="paper-panel p-4">{t('No stock has been recorded for this centre.')}</p>}
         {inventory.map((row) => {
@@ -731,7 +731,7 @@ export function CentreBundlesPage() {
       <div className="work-grid">
       <form
         onSubmit={handleCreateBundle}
-        className="rounded-2xl border border-border bg-card p-5 shadow-sm space-y-4"
+        className="paper-panel p-5 space-y-4"
       >
         <h2 className="text-lg font-bold text-foreground">
           <Localized text="Pack a bundle" />
@@ -806,17 +806,17 @@ export function CentreBundlesPage() {
             {t('Place the QR label on the outside of the bundle for the volunteer to scan at pickup.')}
           </p>
         </WorkflowSticker>
-        <section className="rounded-2xl bg-mint p-4">
+        <section className="sticker-surface bg-mint p-4">
           <SectionTitle title="Ready to send" icon={Boxes} />
           {inventory.map((row) => <p key={row.itemType} className="mt-2 flex justify-between gap-3 text-sm font-bold"><span>{t(row.itemType)}</span><span>{row.available}</span></p>)}
         </section>
       </aside>
       </div>
-      <SectionTitle title="Packed bundles" />
+      <SectionTitle title="Packed bundles" description="Show the bundle QR code to the volunteer at pickup." />
       {loading ? (
         <p className="text-sm text-muted-foreground">Loading bundles...</p>
       ) : bundles.length === 0 ? (
-        <div className="rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground">
+        <div className="paper-panel p-6 text-sm text-muted-foreground">
           No bundles packed at {centerId} yet.
         </div>
       ) : (
@@ -824,7 +824,7 @@ export function CentreBundlesPage() {
           {bundles.filter((bundle) => bundle.bundleId !== freshBundle?.bundleId).map((bundle) => (
             <div
               key={bundle.bundleId}
-              className="rounded-2xl border border-border bg-card p-4 shadow-sm flex flex-wrap items-start justify-between gap-4"
+              className="paper-panel p-4 flex flex-wrap items-start justify-between gap-4"
             >
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">

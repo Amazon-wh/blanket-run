@@ -3,14 +3,17 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from './ui/cn';
 
-export function SectionTitle({ title, icon: Icon, action }: { title: string; icon?: LucideIcon; action?: ReactNode }) {
+export function SectionTitle({ title, description, icon: Icon, action }: { title: string; description?: string; icon?: LucideIcon; action?: ReactNode }) {
   const { t } = useTranslation();
   return (
     <header className="flex flex-wrap items-center justify-between gap-3">
-      <h2 className="flex items-center gap-2 text-xl leading-tight font-semibold sm:text-2xl">
-        {Icon && <Icon className="size-5 shrink-0 text-primary" aria-hidden />}
-        {t(title)}
-      </h2>
+      <div className="min-w-0">
+        <h2 className="flex items-center gap-2 text-xl leading-tight font-semibold sm:text-2xl">
+          {Icon && <Icon className="size-5 shrink-0 text-primary" aria-hidden />}
+          {t(title)}
+        </h2>
+        {description && <p className="mt-1 max-w-prose text-sm text-muted-foreground">{t(description)}</p>}
+      </div>
       {action}
     </header>
   );
@@ -38,7 +41,7 @@ export function StatStrip({ values }: { values: Array<{ label: string; value: Re
   return (
     <dl className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
       {values.map(({ label, value, tone = 'mint' }) => (
-        <div key={label} className={cn('min-w-0 flex-1 rounded-2xl px-4 py-3 sm:min-w-28', tones[tone])}>
+        <div key={label} className={cn('sticker-surface min-w-0 flex-1 px-3 py-2.5 sm:min-w-28', tones[tone])}>
           <dt className="text-sm leading-tight font-bold">{t(label)}</dt>
           <dd className="mt-1 font-display text-2xl leading-tight font-semibold tabular-nums">{value}</dd>
         </div>

@@ -175,7 +175,7 @@ export function ShelterOverviewPage() {
             {showRegistration ? 'Close shelter registration' : 'Register a shelter'}
           </Button>
           {showRegistration && (
-            <form onSubmit={handleRegister} className="grid max-w-xl gap-3 rounded-2xl border border-border bg-card p-5 sm:grid-cols-2">
+            <form onSubmit={handleRegister} className="grid max-w-xl gap-3 paper-panel p-5 sm:grid-cols-2">
               <label className="text-sm">Shelter name<input className="block w-full rounded border p-2" name="name" required minLength={2} maxLength={150} /></label>
               <label className="text-sm">Location<input className="block w-full rounded border p-2" name="location" required minLength={2} maxLength={300} /></label>
               <label className="text-sm"><Localized text="Latitude" /><input className="block w-full rounded border p-2" name="latitude" type="number" step="any" min={-90} max={90} required /></label>
@@ -203,7 +203,7 @@ export function ShelterOverviewPage() {
       </div>
 
         <section className="paper-panel p-4 sm:p-5">
-          <SectionTitle title="Shelter requests" />
+          <SectionTitle title="Shelter requests" description="Open a request to see what has arrived and what is still needed." />
           {loading && <p role="status" className="mt-3 text-sm">{t('Loading requests…')}</p>}
           {!loading && requests.length === 0 && <p className="mt-3 text-sm text-muted-foreground">{t('No shelter requests yet.')}</p>}
           <div className="mt-3 grid gap-3">{requests.map((request) => <SupplyRequestCard key={request.requestId} request={request} />)}</div>
@@ -316,7 +316,7 @@ function SupplyRequestCard({ request }: { request: ShelterRequest }) {
   const { t } = useTranslation();
   const contents = request.items?.map((item) => `${item.requestedQuantity} × ${t(item.itemType)}`).join(' · ') ?? `${request.quantity} × ${t(request.itemType)}`;
   return (
-    <Link to={`/shelter/requests/${request.requestId}`} className="block rounded-2xl border border-border bg-card p-4 transition-colors hover:border-primary">
+    <Link to={`/shelter/requests/${request.requestId}`} className="paper-panel block p-4 transition-colors hover:bg-muted">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-lg font-semibold">{contents}</h3>
         <div className="flex flex-wrap gap-1"><StatusBadge value={request.urgency} /><StatusBadge value={request.status} /></div>
@@ -552,7 +552,7 @@ function ShelterRequestEditor({ id }: { id?: string }) {
       {loading ? <p role="status">{t('Loading requests…')}</p> : !request ? <p role="alert" className="paper-panel p-4">{error || t('Request not found.')}</p> : (
         <div className="work-grid">
           <section className="paper-panel space-y-4 p-5">
-            <SectionTitle title="Request progress" action={<StatusBadge value={request.status} />} />
+            <SectionTitle title="Request progress" description="Still needed is the quantity that has yet to reach your shelter." action={<StatusBadge value={request.status} />} />
             <p className="text-sm text-muted-foreground">{request.shelterName || request.shelterId} · {request.requestId}</p>
             <StatStrip values={[...requestCounts(request)]} />
             {request.items && request.items.length > 1 && <ul className="divide-y divide-border">

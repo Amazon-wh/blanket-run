@@ -68,6 +68,14 @@
   .relief-visual[data-art="deliver"] { background: #d3e7ef; }
 }
 
+/* Apply sticker edges to workspace panels and explicitly styled workflow surfaces. */
+.sticker-surface,
+.workspace-content :is(.paper-panel, [data-slot="card"]) {
+  border: 3px solid var(--card);
+  border-radius: .85rem 1.55rem 1.55rem;
+  box-shadow: 2px 4px 0 #24342d1a;
+}
+
 .hero-snow { container-type: size; }
 
 .hero-snowflake {

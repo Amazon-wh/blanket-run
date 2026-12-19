@@ -22,7 +22,7 @@ function ReceiptForm({ delivery, busy, confirm }: { delivery: Delivery; busy: bo
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-2xl border border-border bg-sky/45 p-4">
+    <form onSubmit={submit} className="sticker-surface space-y-3 bg-sky/45 p-4">
       <h3 className="text-xl font-semibold">{receipt.reportedQuantity} × {t(delivery.itemType)} · {t('Drop-off reported')}</h3>
       <p className="text-sm text-muted-foreground">
         Centre {delivery.centerId} · <Link className="underline" to={`/shelter/requests/${delivery.requestId}`}>Request {delivery.requestId}</Link>
@@ -102,7 +102,7 @@ export function ShelterReceipts({ demo, actorId, shelterId, onConfirmed }: {
 
   return (
     <section className="paper-panel space-y-3 p-4 sm:p-5">
-      <SectionTitle title="Confirm a delivery" action={<Button variant="outline" disabled={busy || loading} onClick={() => void run(() => load())}>{t('Refresh receipts')}</Button>} />
+      <SectionTitle title="Confirm a delivery" description="Check what arrived against the drop-off record before confirming the quantities." action={<Button variant="outline" disabled={busy || loading} onClick={() => void run(() => load())}>{t('Refresh receipts')}</Button>} />
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {notice && <p role="status" className="text-sm text-emerald-700">{notice}</p>}
       {loading ? <p role="status">{t('Loading deliveries…')}</p> : !error && !tasks.some((task) => task.pendingReceipt) && <p className="rounded-xl bg-mint p-3 text-sm">{t('No drop-offs awaiting confirmation.')}</p>}

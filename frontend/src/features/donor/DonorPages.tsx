@@ -238,7 +238,7 @@ export function DonorOverviewPage() {
       <PageIntro title="Give blankets or jackets" description="Tell us what you can give and how you want to hand it over." icon={Gift}
         action={<Button asChild variant="outline"><Link to="/donor/donations"><Localized text="My donations" /></Link></Button>} />
       <div className="work-grid">
-        <div className="paper-panel p-4 sm:p-6">
+        <div className="paper-panel bg-accent/20 p-4 sm:p-6">
           {createdId ? (
             <div className="space-y-4">
               <span className="grid size-12 place-items-center rounded-full bg-mint"><Check aria-hidden /></span>
@@ -343,7 +343,7 @@ export function DonorOverviewPage() {
             </WorkflowSticker>
           )}
           <section className="paper-panel p-4">
-            <SectionTitle title="Recent donations" />
+            <SectionTitle title="Recent donations" description="Open a donation to check its pickup or drop-off instructions." />
             {loadingList ? <p role="status" className="mt-3 text-sm">{t('Loading donations…')}</p> :
               recentDonations.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">{t('Your donations will appear here.')}</p> :
               <ul className="mt-2 divide-y divide-border">{recentDonations.slice(0, 3).map((entry) => (
@@ -389,7 +389,7 @@ export function DonorDonationsPage() {
     <div className="space-y-5">
       <DataModeBanner useMock={useMock} />
 
-      <PageIntro title="My donations" description="See where your donations are and what happens next." icon={ClipboardList} action={
+      <PageIntro title="My donations" description="Open a donation to check its handover instructions and see when the centre has checked your items." icon={ClipboardList} action={
         <Button asChild variant="outline"><Link
           to="/donor"
         >
@@ -477,7 +477,7 @@ export function DonorDonationDetailPage() {
       </div>
 
       {loading ? (
-        <div className="rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground">
+        <div className="paper-panel p-6 text-sm text-muted-foreground">
           Loading donation {id}...
         </div>
       ) : error || !donation ? (
@@ -489,11 +489,11 @@ export function DonorDonationDetailPage() {
           <PageIntro title="Donation details" description="Check the latest update and see what you gave." icon={Gift} />
           <div className="work-grid">
           <div className="space-y-4">
-          <section className="rounded-3xl bg-mint p-5">
+          <section className="sticker-surface bg-mint p-5">
             <SectionTitle title="What happens next?" action={<StatusBadge value={donation.status} />} />
             <p className="mt-2">{t(nextDonationStep(donation))}</p>
           </section>
-          <section className="rounded-2xl border border-border bg-card p-6 shadow-sm space-y-4">
+          <section className="paper-panel space-y-4 p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-mono text-sm">{donation.donationId}</h2>
               <StatusBadge value={donation.status} />

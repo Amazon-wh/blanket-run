@@ -1,19 +1,33 @@
 import { mapLayers } from './mapLayers';
-import { useEffect, useRef } from 'react';
+import { createElement, useEffect, useRef } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { useTranslation } from 'react-i18next';
 import L from 'leaflet';
+import { maplibreGL } from '@maplibre/maplibre-gl-leaflet';
+import { setWorkerUrl } from 'maplibre-gl';
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'leaflet/dist/leaflet.css';
+import 'maplibre-gl/dist/maplibre-gl.css';
+import './commandMap.css';
 import { geohashBounds, type HeatmapBucket } from '../../services/analyticsService';
 import type { GeoPoint } from '../../types/domain';
 
+setWorkerUrl(workerUrl);
+
 export type MapPin = { id: string; label: string; location: GeoPoint; kind: keyof typeof mapLayers; select: () => void };
+const markerGlyphs = Object.fromEntries(Object.entries(mapLayers).map(([kind, { icon }]) => [
+  kind, renderToStaticMarkup(createElement(icon, { size: 16, 'aria-hidden': true })),
+]));
+
 const coordinates = ({ latitude, longitude }: GeoPoint): L.LatLngTuple => [latitude, longitude];
 
 export function CommandMap({ pins, lines, selected, heatmap }: {
   pins: MapPin[];
   lines: Array<{ points: L.LatLngTuple[]; estimated: boolean; selected?: boolean }>;
-  selected: string | null;
+  selected: Pick<MapPin, 'kind' | 'id'> | null;
   heatmap?: { mode: 'supply' | 'demand'; buckets: HeatmapBucket[] };
 }) {
+  const { t } = useTranslation();
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const overlay = useRef<L.LayerGroup | null>(null);
@@ -21,11 +35,12 @@ export function CommandMap({ pins, lines, selected, heatmap }: {
 
   useEffect(() => {
     if (!container.current) return;
-    const instance = L.map(container.current, { scrollWheelZoom: false }).setView([25.60, 85.14], 12);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
+    const instance = L.map(container.current, { scrollWheelZoom: false, maxZoom: 19 }).setView([25.60, 85.14], 12);
+    maplibreGL({
+      style: 'https://tiles.openfreemap.org/styles/liberty',
     }).addTo(instance);
+    const shading = instance.createPane('stock-shading');
+    shading.style.zIndex = '390';
     overlay.current = L.layerGroup().addTo(instance);
     map.current = instance;
     fitted.current = false;
@@ -39,21 +54,29 @@ export function CommandMap({ pins, lines, selected, heatmap }: {
     for (const line of lines) {
       if (line.points.length < 2) continue;
       L.polyline(line.points, {
-        color: line.selected ? '#215647' : mapLayers.delivery.color, weight: line.selected ? 5 : 3,
+        color: line.selected ? '#215647' : '#a55328', weight: line.selected ? 5 : 3,
         dashArray: line.estimated ? '6 6' : undefined, opacity: line.selected ? 0.95 : 0.7,
       }).addTo(layers);
     }
     for (const pin of pins) {
+      const isSelected = selected?.kind === pin.kind && selected.id === pin.id;
       const icon = L.divIcon({
-        className: 'blanket-map-marker',
-        html: `<span style="position:absolute;inset:14px;display:block;width:16px;height:16px;background:${mapLayers[pin.kind].color};border:2px solid white;border-radius:50%;box-shadow:0 0 0 ${selected === pin.id ? 3 : 1}px ${mapLayers[pin.kind].color}"></span>`,
-        iconSize: [44, 44], iconAnchor: [22, 22],
+        className: isSelected ? 'blanket-map-marker is-selected' : 'blanket-map-marker',
+        html: `<span class="marker-sticker" style="--pin-color:${mapLayers[pin.kind].tone}">${markerGlyphs[pin.kind]}</span>`,
+        iconSize: [44, 44], iconAnchor: [22, 44], tooltipAnchor: [0, -39],
       });
       const label = document.createElement('span');
       label.textContent = pin.label;
-      const marker = L.marker(coordinates(pin.location), { icon, title: pin.label, alt: pin.label })
+      const marker = L.marker(coordinates(pin.location), { icon, title: pin.label, alt: pin.label, zIndexOffset: isSelected ? 1000 : 0 })
         .bindTooltip(label).on('click', pin.select).addTo(layers);
-      marker.getElement()?.setAttribute('aria-label', pin.label);
+      const element = marker.getElement();
+      element?.setAttribute('aria-label', pin.label);
+      element?.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        event.stopPropagation();
+        pin.select();
+      });
     }
     if (!fitted.current && pins.length) {
       map.current.fitBounds(L.latLngBounds(pins.map(({ location }) => coordinates(location))), { maxZoom: 13, padding: [24, 24] });
@@ -71,6 +94,7 @@ export function CommandMap({ pins, lines, selected, heatmap }: {
       if (!bounds || bucket.quantity <= 0) continue;
       L.rectangle(bounds, {
         color: heatmap.mode === 'supply' ? '#047857' : '#b45309',
+        pane: 'stock-shading',
         weight: 1,
         fillOpacity: 0.15 + 0.65 * Math.sqrt(bucket.quantity / maximum),
       }).bindTooltip(String(bucket.quantity)).addTo(layer);
@@ -78,5 +102,5 @@ export function CommandMap({ pins, lines, selected, heatmap }: {
     return () => { layer.remove(); };
   }, [heatmap]);
 
-  return <div ref={container} role="region" aria-label="Logistics map" className="z-0 h-[clamp(19rem,55vh,36rem)] rounded-2xl border border-slate-200 bg-slate-100" />;
+  return <div ref={container} role="region" aria-label={t('Delivery map')} className="command-map z-0 h-[clamp(19rem,55vh,36rem)] rounded-2xl border-2 border-border bg-mint" />;
 }

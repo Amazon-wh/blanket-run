@@ -1,6 +1,8 @@
+import { Box, House, Truck, UserRound } from 'lucide-react';
+
 export const mapLayers = {
-  centre: { label: 'Centres', color: '#326f9b' },
-  shelter: { label: 'Shelters', color: '#a55328' },
-  volunteer: { label: 'Volunteers', color: '#327654' },
-  delivery: { label: 'Deliveries', color: '#a63c33' },
+  centre: { label: 'Collection centres', tone: 'var(--sky)', icon: Box },
+  shelter: { label: 'Shelters', tone: 'var(--clay)', icon: House },
+  volunteer: { label: 'Volunteers', tone: 'var(--mint)', icon: UserRound },
+  delivery: { label: 'Deliveries', tone: 'var(--accent)', icon: Truck },
 } as const;

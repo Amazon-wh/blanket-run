@@ -16,7 +16,7 @@ import { scanQrToken } from '../../services/qrService';
 import { useRealtimeRefresh } from '../../services/realtimeClient';
 import type { Delivery, TaskOffer, VolunteerProfile } from '../../types/domain';
 
-const panel = 'rounded-2xl border border-border bg-card p-5 shadow-sm';
+const panel = 'paper-panel p-5';
 const input = 'block w-full rounded-lg border border-input px-3 py-2 text-sm';
 const deliverySteps = ['Accept', 'Pick up', 'Drop off', 'Shelter confirms'] as const;
 
@@ -107,8 +107,8 @@ export function VolunteerOverviewPage() {
           <Button disabled={busy}>Save and go available</Button>
         </form>
       )}
-      {profile?.location && <div className="rounded-2xl bg-mint p-4">
-        <SectionTitle title="Your availability" action={<Button variant="outline" disabled={busy || profile.status === 'BUSY'} onClick={() => void run(async () => {
+      {profile?.location && <div className="sticker-surface bg-mint p-4">
+        <SectionTitle title="Your availability" description="Go available when you are ready to take a pickup. Check the pickup and drop-off locations before accepting." action={<Button variant="outline" disabled={busy || profile.status === 'BUSY'} onClick={() => void run(async () => {
           await api.setAvailability(profile.status === 'AVAILABLE' ? 'OFFLINE' : 'AVAILABLE');
           await refresh();
         })}>{t(profile.status === 'AVAILABLE' ? 'Go offline' : 'Go available')}</Button>} />
@@ -186,7 +186,7 @@ export function VolunteerTasksPage() {
       )}
       {tasks.length > 0 && <div className="space-y-2">
       {tasks.map((task) => (
-        <Link key={task.deliveryId} className={`${panel} flex flex-wrap items-center justify-between gap-2 gap-3 hover:border-slate-500`}
+        <Link key={task.deliveryId} className={`${panel} flex flex-wrap items-center justify-between gap-3 hover:bg-muted`}
           to={`/volunteer/tasks/${task.deliveryId}`}>
           <span><strong className="block font-display text-lg">{task.quantity} × {t(task.itemType)}</strong><span className="text-sm">{task.centerId} → {task.shelterId}</span></span>
           <StatusBadge value={task.status} />
@@ -296,7 +296,7 @@ export function VolunteerTaskDetailPage() {
       {task && (
         <div className="work-grid">
         <section className="paper-panel space-y-5 p-4 sm:p-6">
-          <SectionTitle title="Delivery progress" action={<StatusBadge value={task.status} />} />
+          <SectionTitle title="Delivery progress" description="Scan the bundle at pickup. After drop-off, record what you handed over so the shelter can confirm it." action={<StatusBadge value={task.status} />} />
           <Journey steps={deliverySteps} current={task.status === 'ASSIGNED' ? 0 : task.status === 'PICKUP_PENDING' ? 1 : task.status === 'IN_TRANSIT' ? task.pendingReceipt ? 3 : 2 : task.status === 'DELIVERED' ? 4 : -1} />
           <div className="flex flex-wrap items-center gap-2 font-bold"><Package className="size-5" aria-hidden />{task.quantity} × {t(task.itemType)}</div>
           {(task.status === 'ASSIGNED' || task.status === 'PICKUP_PENDING') && (
