@@ -4,8 +4,8 @@ Description: Blanket Run - dev stack
 
 Parameters:
   FrontendOrigin:
-    Type: String
-    Default: http://localhost:5173
+    Type: CommaDelimitedList
+    Default: "http://localhost:5173,https://preview-wbaz--blanket-run-7d20vp.amplify.app,https://blanket-run-7d20vp.amplify.app"
   ApiThrottleRateLimit:
     Type: Number
     Default: 50
@@ -83,7 +83,7 @@ Resources:
             ExpirationInDays: 7
       CorsConfiguration:
         CorsRules:
-          - AllowedOrigins: [!Ref FrontendOrigin]
+          - AllowedOrigins: !Ref FrontendOrigin
             AllowedMethods: [PUT, GET]
             AllowedHeaders: [content-type, x-amz-tagging, if-none-match]
             MaxAge: 300
@@ -155,7 +155,7 @@ Resources:
           ThrottlingRateLimit: 20
           ThrottlingBurstLimit: 50
       CorsConfiguration:
-        AllowOrigins: [!Ref FrontendOrigin]
+        AllowOrigins: !Ref FrontendOrigin
         AllowMethods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
         AllowHeaders: [authorization, content-type, idempotency-key]
       Auth:
@@ -188,7 +188,7 @@ Resources:
           WEBSOCKET_MANAGEMENT_ENDPOINT: !Sub "https://${WebSocketApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/dev"
           UPLOAD_BUCKET: !Ref UploadBucket
           ROUTE_PROVIDER: amazon
-          FRONTEND_ORIGIN: !Ref FrontendOrigin
+          FRONTEND_ORIGIN: !Join [",", !Ref FrontendOrigin]
           COGNITO_USER_POOL_ID: !Ref UserPool
           COGNITO_CLIENT_ID: !Ref UserPoolClient
       Policies:
@@ -307,7 +307,7 @@ Resources:
           DYNAMODB_TABLE: !Ref Table
           COGNITO_USER_POOL_ID: !Ref UserPool
           COGNITO_CLIENT_ID: !Ref UserPoolClient
-          FRONTEND_ORIGIN: !Ref FrontendOrigin
+          FRONTEND_ORIGIN: !Join [",", !Ref FrontendOrigin]
           WEBSOCKET_MANAGEMENT_ENDPOINT: !Sub "https://${WebSocketApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/dev"
       Policies:
         - Statement:
@@ -378,7 +378,7 @@ Resources:
           DYNAMODB_TABLE: !Ref Table
           COGNITO_USER_POOL_ID: !Ref UserPool
           COGNITO_CLIENT_ID: !Ref UserPoolClient
-          FRONTEND_ORIGIN: !Ref FrontendOrigin
+          FRONTEND_ORIGIN: !Join [",", !Ref FrontendOrigin]
           EVENT_BUS_NAME: !Ref DomainEventBus
       Policies:
         - Statement:
@@ -426,7 +426,7 @@ Resources:
           DYNAMODB_TABLE: !Ref Table
           COGNITO_USER_POOL_ID: !Ref UserPool
           COGNITO_CLIENT_ID: !Ref UserPoolClient
-          FRONTEND_ORIGIN: !Ref FrontendOrigin
+          FRONTEND_ORIGIN: !Join [",", !Ref FrontendOrigin]
           WEBSOCKET_MANAGEMENT_ENDPOINT: !Sub "https://${WebSocketApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/dev"
       Policies:
         - Statement:
