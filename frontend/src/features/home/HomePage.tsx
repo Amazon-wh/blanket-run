@@ -16,7 +16,7 @@ const steps = [
   { id: 'deliver', label: 'Deliver', title: 'Deliver to shelters', description: 'Volunteers drop off supplies and shelter staff confirm what arrived.', icon: Truck, color: 'bg-sky' },
 ] as const;
 
-const flakes = Array.from({ length: 44 }, (_, index) => ({
+const flakes = Array.from({ length: 20 }, (_, index) => ({
   left: `${(index * 37 + 5) % 100}%`,
   size: `${8 + (index * 7) % 13}px`,
   delay: `-${(index * 17) % 210 / 10}s`,
@@ -91,7 +91,7 @@ export function HomePage() {
             {flakes.map((flake, index) => (
               <Snowflake
                 key={flake.left}
-                className={cn('hero-snowflake', index >= 28 && 'hidden sm:block')}
+                className={cn('hero-snowflake', index >= 12 && 'hidden sm:block')}
                 strokeWidth={1.65}
                 style={{
                   left: flake.left,
