@@ -21,6 +21,14 @@ const REDACTED_KEYS = new Set([
   'aws_session_token',
   'qrtokenid',
   'uploadurl',
+  'latitude',
+  'longitude',
+  'lat',
+  'lng',
+  'lon',
+  'coordinates',
+  'exactlocation',
+  'jwttoken',
 ]);
 
 function sanitizeMeta(value: unknown, depth = 0): unknown {
