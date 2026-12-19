@@ -1,4 +1,5 @@
-import { getRealtimeService } from './realtime.service';
+import { getEnv } from '../../config/env';
+import { realtime } from './realtime.service';
 import type { RealtimeRoom } from './realtime.types';
 
 export function resourceRooms(input: {
@@ -15,8 +16,12 @@ export function resourceRooms(input: {
 }
 
 export async function emitRealtime(type: string, rooms: RealtimeRoom[], data: Record<string, unknown>): Promise<void> {
+  // Local tests and offline development have no API Gateway management endpoint.
+  // Avoid making AWS SDK credential lookups from the request path in that mode.
+  if (!getEnv().WEBSOCKET_MANAGEMENT_ENDPOINT) return;
+
   try {
-    await getRealtimeService().emit(type, rooms, data);
+    await Promise.all(rooms.map((room) => realtime.emit({ room, event: type, data })));
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown realtime publishing error';
     console.error(`Realtime event ${type} could not be published: ${message}`);

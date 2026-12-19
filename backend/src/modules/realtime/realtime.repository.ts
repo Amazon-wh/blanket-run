@@ -1,94 +1,157 @@
-import { DYNAMODB_INDEXES, DynamoRepository } from '../../config/dynamodb';
-import type { AuthenticatedUser } from '../../types/common.types';
-import type { RealtimeRoom } from './realtime.types';
-
-export interface ConnectionRecord {
-  connectionId: string;
-  rooms: RealtimeRoom[];
-  connectedAt: string;
-  ttl: number;
-}
+import { DynamoRepository, KeyBuilder } from '../../config/dynamodb';
+import type {
+  ConnectionRecord,
+  RealtimeRoom,
+  RoomMembershipRecord,
+} from './realtime.types';
 
 export class RealtimeRepository {
-  constructor(private readonly db = new DynamoRepository()) {}
+  private readonly db: DynamoRepository;
+  private readonly tableName: string;
 
-  private connectionKey(connectionId: string) {
-    return { PK: `CONNECTION#${connectionId}`, SK: 'META' };
+  constructor(db = new DynamoRepository()) {
+    this.db = db;
+    this.tableName = db.getTableName();
   }
 
-  private roomKey(room: RealtimeRoom, connectionId: string) {
-    return { PK: `ROOM#${room}`, SK: `CONNECTION#${connectionId}` };
-  }
-
-  async connect(record: ConnectionRecord): Promise<void> {
-    const tableName = this.db.getTableName();
-    const items = [
-      { Put: { TableName: tableName, Item: { ...this.connectionKey(record.connectionId), ...record } } },
-      ...record.rooms.map((room) => ({
-        Put: { TableName: tableName, Item: { ...this.roomKey(room, record.connectionId), connectionId: record.connectionId, room, ttl: record.ttl } },
+  async saveConnectionWithRooms(
+    connection: ConnectionRecord,
+    memberships: RoomMembershipRecord[],
+  ): Promise<void> {
+    const connKey = KeyBuilder.connection(connection.connectionId);
+    const transactItems = [
+      {
+        Put: {
+          TableName: this.tableName,
+          Item: {
+            ...connKey,
+            entityType: 'WS_CONNECTION',
+            ...connection,
+          },
+        },
+      },
+      ...memberships.map((membership) => ({
+        Put: {
+          TableName: this.tableName,
+          Item: {
+            ...KeyBuilder.roomMembership(membership.room, membership.connectionId),
+            entityType: 'WS_ROOM_MEMBERSHIP',
+            ...membership,
+          },
+        },
       })),
     ];
-    await this.db.transactWrite(items);
+
+    await this.db.transactWrite(transactItems);
   }
 
-  async disconnect(connectionId: string): Promise<void> {
-    const record = await this.db.getItem<ConnectionRecord & Record<string, unknown>>(this.connectionKey(connectionId));
-    if (!record) return;
-    const tableName = this.db.getTableName();
+  async getConnection(connectionId: string): Promise<ConnectionRecord | null> {
+    const item = await this.db.getItem<ConnectionRecord & Record<string, unknown>>(
+      KeyBuilder.connection(connectionId),
+    );
+    if (!item) return null;
+    return {
+      connectionId: item.connectionId,
+      userId: item.userId,
+      role: item.role,
+      ...(item.centerId ? { centerId: item.centerId } : {}),
+      ...(item.shelterId ? { shelterId: item.shelterId } : {}),
+      ...(item.volunteerId ? { volunteerId: item.volunteerId } : {}),
+      authorizedRooms: Array.isArray(item.authorizedRooms) ? item.authorizedRooms : [],
+      isDispatcher: Boolean(item.isDispatcher),
+      connectedAt: item.connectedAt,
+      expiresAt: item.expiresAt,
+      ttl: item.ttl,
+    };
+  }
+
+  async addRoomMembership(
+    connection: ConnectionRecord,
+    membership: RoomMembershipRecord,
+  ): Promise<void> {
+    const rooms = Array.from(new Set([...connection.authorizedRooms, membership.room]));
     await this.db.transactWrite([
-      { Delete: { TableName: tableName, Key: this.connectionKey(connectionId) } },
-      ...record.rooms.map((room) => ({ Delete: { TableName: tableName, Key: this.roomKey(room, connectionId) } })),
+      {
+        Put: {
+          TableName: this.tableName,
+          Item: {
+            ...KeyBuilder.roomMembership(membership.room, membership.connectionId),
+            entityType: 'WS_ROOM_MEMBERSHIP',
+            ...membership,
+          },
+        },
+      },
+      {
+        Update: {
+          TableName: this.tableName,
+          Key: KeyBuilder.connection(connection.connectionId),
+          UpdateExpression: 'SET authorizedRooms = :rooms',
+          ConditionExpression: 'attribute_exists(PK)',
+          ExpressionAttributeValues: {
+            ':rooms': rooms,
+          },
+        },
+      },
     ]);
   }
 
-  async connectionIds(room: RealtimeRoom): Promise<string[]> {
-    const ids: string[] = [];
-    let cursor: Record<string, unknown> | undefined;
-    do {
-      const page = await this.db.queryItems<Record<string, unknown>>({
-        KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
-        ExpressionAttributeValues: { ':pk': `ROOM#${room}`, ':prefix': 'CONNECTION#' },
-        ...(cursor ? { ExclusiveStartKey: cursor } : {}),
-      });
-      ids.push(...page.items.map((item) => String(item.connectionId ?? '')).filter(Boolean));
-      cursor = page.lastEvaluatedKey;
-    } while (cursor);
-    return ids;
+  async removeRoomMembership(room: RealtimeRoom, connectionId: string): Promise<void> {
+    await this.db.deleteItem(KeyBuilder.roomMembership(room, connectionId));
   }
 
-  async authorizedRooms(user: AuthenticatedUser): Promise<RealtimeRoom[]> {
-    if (user.role === 'ADMIN') return ['admins'];
-    if (user.role === 'VOLUNTEER') return [`volunteer:${user.userId}`];
-    if (user.role !== 'CENTRE_OPERATOR' && user.role !== 'SHELTER_OPERATOR') return [];
+  async listRoomMemberships(room: RealtimeRoom): Promise<RoomMembershipRecord[]> {
+    const memberships: RoomMembershipRecord[] = [];
+    let exclusiveStartKey: Record<string, unknown> | undefined;
 
-    const partition = user.role === 'CENTRE_OPERATOR' ? 'CENTER#ACTIVE' : 'SHELTER#ACTIVE';
-    const items: Record<string, unknown>[] = [];
-    let cursor: Record<string, unknown> | undefined;
     do {
-      const page = await this.db.queryItems<Record<string, unknown>>({
-        IndexName: DYNAMODB_INDEXES.GSI1.name,
-        KeyConditionExpression: 'GSI1PK = :pk',
-        ExpressionAttributeValues: { ':pk': partition },
-        ...(cursor ? { ExclusiveStartKey: cursor } : {}),
+      const page = await this.db.queryItems<RoomMembershipRecord & Record<string, unknown>>({
+        KeyConditionExpression: 'PK = :pk AND begins_with(SK, :skPrefix)',
+        ExpressionAttributeValues: {
+          ':pk': `ROOM#${room}`,
+          ':skPrefix': 'CONNECTION#',
+        },
+        ExclusiveStartKey: exclusiveStartKey,
       });
-      items.push(...page.items);
-      cursor = page.lastEvaluatedKey;
-    } while (cursor);
 
-    if (user.role === 'CENTRE_OPERATOR') {
-      return items.flatMap((item) => {
-        const centerId = String(item.centerId ?? '');
-        const listedOperators = Array.isArray(item.operatorUserIds)
-          ? item.operatorUserIds
-          : typeof item.operatorUserId === 'string' ? [item.operatorUserId] : [];
-        const assigned = user.centerId === centerId || listedOperators.includes(user.userId);
-        return assigned && centerId ? [`centre:${centerId}` as const] : [];
-      });
+      for (const item of page.items) {
+        memberships.push({
+          room: item.room,
+          connectionId: item.connectionId,
+          userId: item.userId,
+          role: item.role,
+          isDispatcher: Boolean(item.isDispatcher),
+          joinedAt: item.joinedAt,
+          expiresAt: item.expiresAt,
+          ttl: item.ttl,
+        });
+      }
+      exclusiveStartKey = page.lastEvaluatedKey;
+    } while (exclusiveStartKey);
+
+    return memberships;
+  }
+
+  /**
+   * Idempotently removes a connection record and all of its known room memberships.
+   * Safe when records are already missing.
+   */
+  async deleteConnectionAndMemberships(
+    connectionId: string,
+    extraRooms: RealtimeRoom[] = [],
+  ): Promise<void> {
+    const existing = await this.getConnection(connectionId);
+    const rooms = new Set<RealtimeRoom>([
+      ...(existing?.authorizedRooms ?? []),
+      ...extraRooms,
+    ]);
+
+    const deleteKeys = [
+      KeyBuilder.connection(connectionId),
+      ...Array.from(rooms).map((room) => KeyBuilder.roomMembership(room, connectionId)),
+    ];
+
+    for (const key of deleteKeys) {
+      await this.db.deleteItem(key);
     }
-
-    return items.flatMap((item) => {
-      const shelterId = String(item.shelterId ?? '');
-      return item.operatorUserId === user.userId && shelterId ? [`shelter:${shelterId}` as const] : [];
-    });
   }
 }

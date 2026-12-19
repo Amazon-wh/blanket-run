@@ -24,6 +24,12 @@ const rawEnvSchema = z.object({
   COGNITO_CLIENT_ID: z.string().trim().min(1).optional(),
   FRONTEND_ORIGIN: z.string().trim().min(1).optional(),
   UPLOAD_BUCKET: z.string().trim().min(1).optional(),
+  WEBSOCKET_MANAGEMENT_ENDPOINT: z
+    .string()
+    .trim()
+    .url('WEBSOCKET_MANAGEMENT_ENDPOINT must be a valid URL')
+    .optional(),
+  EVENT_BUS_NAME: z.string().trim().min(1).optional(),
   JWT_ISSUER: z.string().trim().url('JWT_ISSUER must be a valid URL').optional(),
   JWT_AUDIENCE: z.string().trim().min(1).optional(),
 });
@@ -39,6 +45,8 @@ export interface EnvConfig {
   COGNITO_CLIENT_ID: string;
   FRONTEND_ORIGINS: string[];
   UPLOAD_BUCKET?: string;
+  WEBSOCKET_MANAGEMENT_ENDPOINT?: string;
+  EVENT_BUS_NAME?: string;
   JWT_ISSUER: string;
   JWT_AUDIENCE: string;
 }
@@ -132,6 +140,10 @@ export function parseEnv(raw: NodeJS.ProcessEnv): EnvConfig {
     COGNITO_CLIENT_ID: cognitoClientId,
     FRONTEND_ORIGINS: frontendOrigins,
     ...(data.UPLOAD_BUCKET ? { UPLOAD_BUCKET: data.UPLOAD_BUCKET } : {}),
+    ...(data.WEBSOCKET_MANAGEMENT_ENDPOINT
+      ? { WEBSOCKET_MANAGEMENT_ENDPOINT: data.WEBSOCKET_MANAGEMENT_ENDPOINT }
+      : {}),
+    ...(data.EVENT_BUS_NAME ? { EVENT_BUS_NAME: data.EVENT_BUS_NAME } : {}),
     JWT_ISSUER: jwtIssuer,
     JWT_AUDIENCE: jwtAudience,
   };

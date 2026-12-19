@@ -43,6 +43,8 @@ Resources:
           KeySchema: [{ AttributeName: GSI3PK, KeyType: HASH }, { AttributeName: GSI3SK, KeyType: RANGE }]
           Projection: { ProjectionType: ALL }
       TimeToLiveSpecification: { AttributeName: ttl, Enabled: true }
+      StreamSpecification:
+        StreamViewType: NEW_AND_OLD_IMAGES
 
   UploadBucket:
     Type: AWS::S3::Bucket
@@ -102,9 +104,6 @@ Resources:
       AutoVerifiedAttributes: [email]
       Schema:
         - Name: centerId
-          AttributeDataType: String
-          Mutable: true
-        - Name: shelterId
           AttributeDataType: String
           Mutable: true
 
@@ -171,7 +170,6 @@ Resources:
           FRONTEND_ORIGIN: !Ref FrontendOrigin
           COGNITO_USER_POOL_ID: !Ref UserPool
           COGNITO_CLIENT_ID: !Ref UserPoolClient
-          WEBSOCKET_MANAGEMENT_ENDPOINT: !Sub "https://${WebSocketApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/dev"
       Policies:
         - Statement:
             - Effect: Allow
@@ -196,9 +194,6 @@ Resources:
             - Effect: Allow
               Action: [geo-routes:CalculateRoutes, geo-routes:CalculateRouteMatrix, geo-routes:OptimizeWaypoints]
               Resource: !Sub arn:${AWS::Partition}:geo-routes:${AWS::Region}::provider/default
-            - Effect: Allow
-              Action: execute-api:ManageConnections
-              Resource: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${WebSocketApi}/${WebSocketStage}/POST/@connections/*
       Events:
         Health:
           Type: HttpApi
@@ -276,20 +271,150 @@ Resources:
           DYNAMODB_TABLE: !Ref Table
           COGNITO_USER_POOL_ID: !Ref UserPool
           COGNITO_CLIENT_ID: !Ref UserPoolClient
+          FRONTEND_ORIGIN: !Ref FrontendOrigin
+          WEBSOCKET_MANAGEMENT_ENDPOINT: !Sub "https://${WebSocketApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/dev"
       Policies:
         - Statement:
             - Effect: Allow
               Action:
                 - dynamodb:GetItem
                 - dynamodb:PutItem
+                - dynamodb:UpdateItem
                 - dynamodb:DeleteItem
+                - dynamodb:Query
                 - dynamodb:TransactWriteItems
               Resource: !GetAtt Table.Arn
             - Effect: Allow
-              Action: dynamodb:Query
-              Resource:
-                - !GetAtt Table.Arn
-                - !Sub ${Table.Arn}/index/GSI1
+              Action: execute-api:ManageConnections
+              Resource: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${WebSocketApi}/dev/POST/@connections/*
+
+  DomainEventBus:
+    Type: AWS::Events::EventBus
+    Properties:
+      Name: !Sub ${AWS::StackName}-domain-events
+
+  StreamProcessorDLQ:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600
+
+  EventProcessorDLQ:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600
+
+  EventProcessorDLQPolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues:
+        - !Ref EventProcessorDLQ
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowEventBridgeSendToDLQ
+            Effect: Allow
+            Principal:
+              Service: events.amazonaws.com
+            Action: sqs:SendMessage
+            Resource: !GetAtt EventProcessorDLQ.Arn
+            Condition:
+              ArnEquals:
+                aws:SourceArn: !GetAtt EventProcessorFunctionDomainEventsRule.Arn
+
+  StreamProcessorFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: cjs
+        Target: es2022
+        EntryPoints: [src/lambdas/streamProcessor.ts]
+    Properties:
+      CodeUri: ../backend/
+      Handler: streamProcessor.handler
+      Timeout: 30
+      Environment:
+        Variables:
+          NODE_ENV: production
+          DYNAMODB_TABLE: !Ref Table
+          COGNITO_USER_POOL_ID: !Ref UserPool
+          COGNITO_CLIENT_ID: !Ref UserPoolClient
+          FRONTEND_ORIGIN: !Ref FrontendOrigin
+          EVENT_BUS_NAME: !Ref DomainEventBus
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: events:PutEvents
+              Resource: !GetAtt DomainEventBus.Arn
+            - Effect: Allow
+              Action: sqs:SendMessage
+              Resource: !GetAtt StreamProcessorDLQ.Arn
+      Events:
+        TableStream:
+          Type: DynamoDB
+          Properties:
+            Stream: !GetAtt Table.StreamArn
+            StartingPosition: LATEST
+            BatchSize: 10
+            MaximumRetryAttempts: 3
+            BisectBatchOnFunctionError: true
+            FunctionResponseTypes: [ReportBatchItemFailures]
+            DestinationConfig:
+              OnFailure:
+                Destination: !GetAtt StreamProcessorDLQ.Arn
+
+  EventProcessorFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: cjs
+        Target: es2022
+        EntryPoints: [src/lambdas/eventProcessor.ts]
+    Properties:
+      CodeUri: ../backend/
+      Handler: eventProcessor.handler
+      Timeout: 30
+      DeadLetterQueue:
+        Type: SQS
+        TargetArn: !GetAtt EventProcessorDLQ.Arn
+      Environment:
+        Variables:
+          NODE_ENV: production
+          DYNAMODB_TABLE: !Ref Table
+          COGNITO_USER_POOL_ID: !Ref UserPool
+          COGNITO_CLIENT_ID: !Ref UserPoolClient
+          FRONTEND_ORIGIN: !Ref FrontendOrigin
+          WEBSOCKET_MANAGEMENT_ENDPOINT: !Sub "https://${WebSocketApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/dev"
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+                - dynamodb:DeleteItem
+                - dynamodb:Query
+                - dynamodb:TransactWriteItems
+              Resource: !GetAtt Table.Arn
+            - Effect: Allow
+              Action: execute-api:ManageConnections
+              Resource: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${WebSocketApi}/dev/POST/@connections/*
+            - Effect: Allow
+              Action: sqs:SendMessage
+              Resource: !GetAtt EventProcessorDLQ.Arn
+      Events:
+        DomainEventsRule:
+          Type: EventBridgeRule
+          Properties:
+            EventBusName: !Ref DomainEventBus
+            Pattern:
+              source: [blanket-run.domain]
+            RetryPolicy:
+              MaximumRetryAttempts: 3
+              MaximumEventAgeInSeconds: 3600
+            DeadLetterConfig:
+              Arn: !GetAtt EventProcessorDLQ.Arn
 
   WebSocketApi:
     Type: AWS::ApiGatewayV2::Api
@@ -312,9 +437,21 @@ Resources:
   DefaultRoute:
     Type: AWS::ApiGatewayV2::Route
     Properties: { ApiId: !Ref WebSocketApi, RouteKey: $default, Target: !Sub "integrations/${WebSocketIntegration}" }
+  DefaultRouteResponse:
+    Type: AWS::ApiGatewayV2::RouteResponse
+    Properties:
+      ApiId: !Ref WebSocketApi
+      RouteId: !Ref DefaultRoute
+      RouteResponseKey: $default
+  WebSocketIntegrationResponse:
+    Type: AWS::ApiGatewayV2::IntegrationResponse
+    Properties:
+      ApiId: !Ref WebSocketApi
+      IntegrationId: !Ref WebSocketIntegration
+      IntegrationResponseKey: $default
   WebSocketStage:
     Type: AWS::ApiGatewayV2::Stage
-    DependsOn: [ConnectRoute, DisconnectRoute, DefaultRoute]
+    DependsOn: [ConnectRoute, DisconnectRoute, DefaultRoute, DefaultRouteResponse, WebSocketIntegrationResponse]
     Properties: { ApiId: !Ref WebSocketApi, StageName: dev, AutoDeploy: true }
   WebSocketPermission:
     Type: AWS::Lambda::Permission
@@ -331,3 +468,6 @@ Outputs:
   UserPoolClientId: { Value: !Ref UserPoolClient }
   TableName: { Value: !Ref Table }
   UploadBucketName: { Value: !Ref UploadBucket }
+  DomainEventBusName: { Value: !Ref DomainEventBus }
+  StreamProcessorDLQUrl: { Value: !Ref StreamProcessorDLQ }
+  EventProcessorDLQUrl: { Value: !Ref EventProcessorDLQ }

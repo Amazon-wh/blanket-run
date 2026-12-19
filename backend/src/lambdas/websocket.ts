@@ -1,60 +1,83 @@
-import type { APIGatewayProxyResult } from 'aws-lambda';
-import { getEnv } from '../config/env';
-import { RealtimeRepository } from '../modules/realtime/realtime.repository';
-import type { WebSocketEvent } from '../modules/realtime/realtime.types';
-import type { TokenVerifier } from '../services/tokenVerifier';
-import { CognitoTokenVerifier } from '../services/tokenVerifier';
+import type { APIGatewayProxyStructuredResultV2 } from 'aws-lambda';
+import { ApiError } from '../utils/ApiError';
+import { logger } from '../utils/logger';
+import { realtime, type RealtimeService } from '../modules/realtime/realtime.service';
 
-const repository = new RealtimeRepository();
-const verifier = new CognitoTokenVerifier();
+export interface WebSocketApiEvent {
+  requestContext: {
+    routeKey: string;
+    connectionId?: string;
+    domainName?: string;
+    stage?: string;
+  };
+  headers?: Record<string, string | undefined>;
+  queryStringParameters?: Record<string, string | undefined> | null;
+  body?: string | null;
+}
 
-export function createWebSocketHandler(
-  connectionRepository: RealtimeRepository,
-  tokenVerifier: TokenVerifier,
-  allowedOrigins: () => string[] = () => getEnv().FRONTEND_ORIGINS,
-): (event: WebSocketEvent) => Promise<APIGatewayProxyResult> {
-  return async (event) => {
+export function createWebSocketHandler(service: RealtimeService = realtime) {
+  return async (event: WebSocketApiEvent): Promise<APIGatewayProxyStructuredResultV2> => {
     const { routeKey, connectionId } = event.requestContext;
-    if (routeKey === '$disconnect') {
-      await connectionRepository.disconnect(connectionId);
-      return { statusCode: 200, body: '' };
+
+    if (!connectionId) {
+      return { statusCode: 400, body: JSON.stringify({ error: 'Missing connectionId' }) };
     }
-    if (routeKey !== '$connect') return { statusCode: 200, body: '' };
 
     try {
-      const token = event.queryStringParameters?.token;
-      if (!token) return { statusCode: 401, body: 'Unauthorized' };
-      const origin = event.headers?.origin ?? event.headers?.Origin;
-      const origins = allowedOrigins();
-      if (origin && !origins.includes('*') && !origins.includes(origin)) {
-        return { statusCode: 403, body: 'Origin not allowed' };
-      }
-      let user;
-      try {
-        user = await tokenVerifier.verify(token);
-      } catch {
-        return { statusCode: 401, body: 'Unauthorized' };
-      }
-      let rooms;
-      try {
-        rooms = await connectionRepository.authorizedRooms(user);
-      } catch {
-        return { statusCode: 500, body: 'Unable to authorize realtime rooms' };
-      }
-      if (!rooms.length) return { statusCode: 403, body: 'No authorized realtime rooms' };
-      try {
-        await connectionRepository.connect({
-          connectionId, rooms, connectedAt: new Date().toISOString(),
-          ttl: Math.floor(Date.now() / 1000) + 24 * 60 * 60,
+      if (routeKey === '$connect') {
+        const record = await service.connect({
+          connectionId,
+          headers: event.headers,
+          queryStringParameters: event.queryStringParameters ?? undefined,
         });
-      } catch {
-        return { statusCode: 500, body: 'Unable to establish realtime connection' };
+        return {
+          statusCode: 200,
+          body: JSON.stringify({
+            event: 'connection.ready',
+            connectionId: record.connectionId,
+            rooms: record.authorizedRooms,
+          }),
+        };
       }
-      return { statusCode: 200, body: '' };
-    } catch {
-      return { statusCode: 401, body: 'Unauthorized' };
+
+      if (routeKey === '$disconnect') {
+        await service.disconnect(connectionId);
+        return { statusCode: 200, body: JSON.stringify({ disconnected: true }) };
+      }
+
+      const response = await service.handleMessage({
+        connectionId,
+        rawBody: event.body,
+      });
+      return {
+        statusCode: 200,
+        body: JSON.stringify(response),
+      };
+    } catch (error) {
+      if (error instanceof ApiError) {
+        logger.warn('WebSocket request rejected', {
+          routeKey,
+          connectionId,
+          statusCode: error.statusCode,
+          code: error.code,
+        });
+        return {
+          statusCode: error.statusCode,
+          body: JSON.stringify({ error: error.code, message: error.message }),
+        };
+      }
+
+      logger.error('Unhandled WebSocket error', {
+        routeKey,
+        connectionId,
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+      return {
+        statusCode: 500,
+        body: JSON.stringify({ error: 'INTERNAL_ERROR', message: 'Internal server error' }),
+      };
     }
   };
 }
 
-export const handler = createWebSocketHandler(repository, verifier);
+export const handler = createWebSocketHandler();
