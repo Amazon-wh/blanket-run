@@ -28,6 +28,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     let stopped = false;
     let socket: WebSocket | undefined;
     let timer = 0;
+    let stableTimer = 0;
     let attempts = 0;
     let hasConnected = false;
 
@@ -43,7 +44,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       url.searchParams.set('token', authToken);
       socket = new WebSocket(url);
       socket.onopen = () => {
-        attempts = 0;
+        window.clearTimeout(stableTimer);
+        stableTimer = window.setTimeout(() => { attempts = 0; }, 10_000);
         setConnected(true);
         if (hasConnected) window.dispatchEvent(new Event(RECONNECTED_EVENT));
         hasConnected = true;
@@ -59,6 +61,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
         }
       };
       socket.onclose = () => {
+        window.clearTimeout(stableTimer);
         setConnected(false);
         if (stopped) return;
         const delay = Math.min(1000 * 2 ** attempts, 30_000);
@@ -72,6 +75,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     return () => {
       stopped = true;
       window.clearTimeout(timer);
+      window.clearTimeout(stableTimer);
       socket?.close();
       setConnected(false);
     };

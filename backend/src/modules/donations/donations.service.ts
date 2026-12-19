@@ -118,7 +118,7 @@ export class DonationsService {
       throw error;
     }
 
-    emitRealtime('donation.created', ['admins'], { donationId, status: record.status });
+    await emitRealtime('donation.created', ['admins'], { donationId, status: record.status });
 
     return record;
   }
@@ -226,7 +226,7 @@ export class DonationsService {
       throw error;
     }
 
-    emitRealtime('donation.updated', resourceRooms({ centerId: input.centerId ?? donation.centerId }), {
+    await emitRealtime('donation.updated', resourceRooms({ centerId: input.centerId ?? donation.centerId }), {
       donationId, status: input.status,
     });
 
@@ -339,11 +339,11 @@ export class DonationsService {
       throw error;
     }
 
-    emitRealtime('donation.updated', resourceRooms({ centerId: input.centerId }), {
+    await emitRealtime('donation.updated', resourceRooms({ centerId: input.centerId }), {
       donationId, status: nextStatus,
     });
     if (totalAccepted > 0) {
-      emitRealtime('inventory.updated', resourceRooms({ centerId: input.centerId }), {
+      await emitRealtime('inventory.updated', resourceRooms({ centerId: input.centerId }), {
         centerId: input.centerId, itemTypes: [...acceptedTotals.keys()],
       });
     }

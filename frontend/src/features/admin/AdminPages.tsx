@@ -5,6 +5,7 @@ import { PageIntro } from '../../components/PageIntro';
 import { Button } from '../../components/ui/button';
 import { Alert, Card } from '../../components/ui/surfaces';
 import { useAuth } from '../../context/AuthContext';
+import { useRealtimeRefresh } from '../../services/realtimeClient';
 import { adminApi, type MapSnapshot } from '../../services/adminService';
 import { AdminDispatchPage } from './AdminDispatchPage';
 
@@ -23,6 +24,11 @@ export function AdminOverviewPage() {
     });
     return () => { active = false; };
   }, [isDemoSession, attempt]);
+
+  useRealtimeRefresh(() => setAttempt((value) => value + 1), [
+    'inventory.updated', 'request.created', 'request.updated', 'delivery.assigned',
+    'delivery.status', 'emergency.created', 'volunteer.updated', 'shelter.updated', 'donation.updated',
+  ]);
 
   const available = snapshot?.centres.flatMap((centre) => centre.inventory).reduce((total, row) => total + row.available, 0);
   const metrics = [

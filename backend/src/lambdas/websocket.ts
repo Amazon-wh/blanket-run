@@ -1,7 +1,7 @@
 import type { APIGatewayProxyResult } from 'aws-lambda';
 import { getEnv } from '../config/env';
 import { RealtimeRepository } from '../modules/realtime/realtime.repository';
-import { roomsForUser, type WebSocketEvent } from '../modules/realtime/realtime.types';
+import type { WebSocketEvent } from '../modules/realtime/realtime.types';
 import { CognitoTokenVerifier } from '../services/tokenVerifier';
 
 const repository = new RealtimeRepository();
@@ -23,13 +23,27 @@ export async function handler(event: WebSocketEvent): Promise<APIGatewayProxyRes
     if (origin && !allowedOrigins.includes('*') && !allowedOrigins.includes(origin)) {
       return { statusCode: 403, body: 'Origin not allowed' };
     }
-    const user = await verifier.verify(token);
-    const rooms = roomsForUser(user);
+    let user;
+    try {
+      user = await verifier.verify(token);
+    } catch {
+      return { statusCode: 401, body: 'Unauthorized' };
+    }
+    let rooms;
+    try {
+      rooms = await repository.authorizedRooms(user);
+    } catch {
+      return { statusCode: 500, body: 'Unable to authorize realtime rooms' };
+    }
     if (!rooms.length) return { statusCode: 403, body: 'No authorized realtime rooms' };
-    await repository.connect({
-      connectionId, rooms, connectedAt: new Date().toISOString(),
-      ttl: Math.floor(Date.now() / 1000) + 24 * 60 * 60,
-    });
+    try {
+      await repository.connect({
+        connectionId, rooms, connectedAt: new Date().toISOString(),
+        ttl: Math.floor(Date.now() / 1000) + 24 * 60 * 60,
+      });
+    } catch {
+      return { statusCode: 500, body: 'Unable to establish realtime connection' };
+    }
     return { statusCode: 200, body: '' };
   } catch {
     return { statusCode: 401, body: 'Unauthorized' };

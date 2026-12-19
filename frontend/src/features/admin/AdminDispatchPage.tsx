@@ -11,6 +11,7 @@ import {
   type MapRequest, type MapSnapshot, type Match, type Recommendation, type RoutePreview,
 } from '../../services/adminService';
 import { dispatchError } from '../../services/dispatchService';
+import { useRealtimeRefresh } from '../../services/realtimeClient';
 import type { GeoPoint, ItemType } from '../../types/domain';
 import type { MapPin } from './CommandMap';
 
@@ -65,6 +66,12 @@ export function AdminDispatchPage({ mode = 'map' }: { mode?: Mode }) {
   }, [selection]);
 
   const refresh = useCallback(async () => setSnapshot(await api.snapshot()), [api]);
+  useRealtimeRefresh(() => {
+    void refresh().catch((err: unknown) => setError(dispatchError(err)));
+  }, [
+    'inventory.updated', 'request.created', 'request.updated', 'delivery.assigned',
+    'delivery.status', 'emergency.created', 'volunteer.updated', 'shelter.updated',
+  ]);
   useEffect(() => {
     let cancelled = false;
     void api.snapshot().then((data) => { if (!cancelled) setSnapshot(data); })

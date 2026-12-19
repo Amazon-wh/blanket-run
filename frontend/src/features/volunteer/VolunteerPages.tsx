@@ -9,6 +9,7 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
 import { dispatchApi, dispatchError } from '../../services/dispatchService';
 import { scanQrToken } from '../../services/qrService';
+import { useRealtimeRefresh } from '../../services/realtimeClient';
 import type { Delivery, TaskOffer, VolunteerProfile } from '../../types/domain';
 
 const panel = 'rounded-2xl border border-border bg-card p-5 shadow-sm';
@@ -41,6 +42,9 @@ export function VolunteerOverviewPage() {
   useEffect(() => {
     void refresh().catch((err: unknown) => setError(dispatchError(err))).finally(() => setLoading(false));
   }, [refresh]);
+  useRealtimeRefresh(() => { void refresh().catch((err: unknown) => setError(dispatchError(err))); }, [
+    'delivery.assigned', 'delivery.status', 'request.updated', 'inventory.updated', 'volunteer.updated',
+  ]);
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -165,6 +169,7 @@ export function VolunteerTasksPage() {
   }, [api]);
 
   useEffect(() => { void load(); }, [load]);
+  useRealtimeRefresh(() => { void load(); }, ['delivery.assigned', 'delivery.status']);
 
   return (
     <div className="space-y-4">
@@ -244,6 +249,9 @@ export function VolunteerTaskDetailPage() {
   useEffect(() => {
     void refresh().catch((err: unknown) => setError(dispatchError(err))).finally(() => setLoading(false));
   }, [refresh]);
+  useRealtimeRefresh(() => { void refresh().catch((err: unknown) => setError(dispatchError(err))); }, [
+    'delivery.assigned', 'delivery.status',
+  ]);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);

@@ -193,7 +193,7 @@ export class InventoryService {
       throw error;
     }
 
-    emitRealtime('inventory.updated', resourceRooms({ centerId }), {
+    await emitRealtime('inventory.updated', resourceRooms({ centerId }), {
       centerId, itemType: input.itemType, movementType, quantity: input.quantity,
     });
 

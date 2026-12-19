@@ -68,7 +68,7 @@ export class VolunteersService {
     };
 
     const saved = await this.repo.upsertProfile(profile);
-    emitRealtime('volunteer.updated', resourceRooms({ volunteerId: user.userId }), {
+    await emitRealtime('volunteer.updated', resourceRooms({ volunteerId: user.userId }), {
       volunteerId: user.userId, availability: saved.availability,
     });
     return saved;
@@ -106,7 +106,7 @@ export class VolunteersService {
       geohash,
       updatedAt: now,
     });
-    emitRealtime('volunteer.updated', resourceRooms({ volunteerId: user.userId }), {
+    await emitRealtime('volunteer.updated', resourceRooms({ volunteerId: user.userId }), {
       volunteerId: user.userId, availability: saved.availability,
     });
     return saved;

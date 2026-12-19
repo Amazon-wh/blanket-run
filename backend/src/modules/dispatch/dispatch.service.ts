@@ -90,18 +90,20 @@ export class DispatchService {
           this.repo.request(request, record.itemType, record.quantity, 0, now),
           this.repo.put(key, { fingerprint, result: record }),
         ]);
-        emitRealtime('request.updated', resourceRooms({
-          centerId: record.centerId, shelterId: record.shelterId, volunteerId: record.volunteerId,
-        }), { requestId: record.requestId, shelterId: record.shelterId });
-        emitRealtime('delivery.assigned', resourceRooms({
-          centerId: record.centerId, shelterId: record.shelterId, volunteerId: record.volunteerId,
-        }), {
-          deliveryId: record.deliveryId, requestId: record.requestId, centerId: record.centerId,
-          shelterId: record.shelterId, volunteerId: record.volunteerId, status: 'ASSIGNED',
-        });
-        emitRealtime('inventory.updated', resourceRooms({ centerId: record.centerId }), {
-          centerId: record.centerId, itemType: record.itemType,
-        });
+        await Promise.all([
+          emitRealtime('request.updated', resourceRooms({
+            centerId: record.centerId, shelterId: record.shelterId, volunteerId: record.volunteerId,
+          }), { requestId: record.requestId, shelterId: record.shelterId }),
+          emitRealtime('delivery.assigned', resourceRooms({
+            centerId: record.centerId, shelterId: record.shelterId, volunteerId: record.volunteerId,
+          }), {
+            deliveryId: record.deliveryId, requestId: record.requestId, centerId: record.centerId,
+            shelterId: record.shelterId, volunteerId: record.volunteerId, status: 'ASSIGNED',
+          }),
+          emitRealtime('inventory.updated', resourceRooms({ centerId: record.centerId }), {
+            centerId: record.centerId, itemType: record.itemType,
+          }),
+        ]);
         return record;
       } catch (error) {
         const winner = await this.replay<Reservation>(key, fingerprint);
@@ -198,7 +200,7 @@ export class DispatchService {
         this.repo.reservation(next, record, 'live', now),
         this.repo.delivery({ ...delivery, status: 'PICKUP_PENDING', updatedAt: nextTimestamp(delivery.updatedAt, now) }, delivery),
       ]);
-      emitRealtime('delivery.status', resourceRooms({
+      await emitRealtime('delivery.status', resourceRooms({
         centerId: record.centerId, shelterId: record.shelterId, volunteerId: record.volunteerId,
       }), { deliveryId: record.deliveryId, status: 'PICKUP_PENDING' });
       return next;
@@ -230,15 +232,17 @@ export class DispatchService {
           this.repo.delete(dispatchKeys.allocation(record.requestId, record.deliveryId)),
           this.repo.movement(record, 'RETURNED', record.quantity, user?.userId ?? 'reservation-expiry', status, now),
         ]);
-        emitRealtime('delivery.status', resourceRooms({
-          centerId: record.centerId, shelterId: record.shelterId, volunteerId: record.volunteerId,
-        }), { deliveryId: record.deliveryId, requestId: record.requestId, status });
-        emitRealtime('request.updated', resourceRooms({ shelterId: record.shelterId }), {
-          requestId: record.requestId, shelterId: record.shelterId,
-        });
-        emitRealtime('inventory.updated', resourceRooms({ centerId: record.centerId }), {
-          centerId: record.centerId, itemType: record.itemType,
-        });
+        await Promise.all([
+          emitRealtime('delivery.status', resourceRooms({
+            centerId: record.centerId, shelterId: record.shelterId, volunteerId: record.volunteerId,
+          }), { deliveryId: record.deliveryId, requestId: record.requestId, status }),
+          emitRealtime('request.updated', resourceRooms({ shelterId: record.shelterId }), {
+            requestId: record.requestId, shelterId: record.shelterId,
+          }),
+          emitRealtime('inventory.updated', resourceRooms({ centerId: record.centerId }), {
+            centerId: record.centerId, itemType: record.itemType,
+          }),
+        ]);
         return next;
       } catch (error) {
         if (!isDispatchConflict(error)) throw error;
@@ -274,12 +278,14 @@ export class DispatchService {
         this.repo.bundleStatus(record.bundleId, 'RESERVED', 'PICKED_UP', record, now),
         this.repo.movement(record, 'PICKED_UP', record.quantity, user.userId, 'QR pickup verified', now),
       ]);
-      emitRealtime('delivery.status', resourceRooms({
-        centerId: record.centerId, shelterId: record.shelterId, volunteerId: record.volunteerId,
-      }), { deliveryId: record.deliveryId, status: 'IN_TRANSIT' });
-      emitRealtime('inventory.updated', resourceRooms({ centerId: record.centerId }), {
-        centerId: record.centerId, itemType: record.itemType,
-      });
+      await Promise.all([
+        emitRealtime('delivery.status', resourceRooms({
+          centerId: record.centerId, shelterId: record.shelterId, volunteerId: record.volunteerId,
+        }), { deliveryId: record.deliveryId, status: 'IN_TRANSIT' }),
+        emitRealtime('inventory.updated', resourceRooms({ centerId: record.centerId }), {
+          centerId: record.centerId, itemType: record.itemType,
+        }),
+      ]);
       return next;
     }, 'The pickup changed concurrently. Refresh the task.');
   }
@@ -360,20 +366,23 @@ export class DispatchService {
     }
 
     await this.repo.transact([...writes, this.repo.delivery(next, delivery), this.repo.put(key, { fingerprint, result: next })]);
-    emitRealtime('delivery.status', resourceRooms({
+    const events = [emitRealtime('delivery.status', resourceRooms({
       centerId: delivery.centerId, shelterId: delivery.shelterId, volunteerId: delivery.volunteerId,
     }), {
       deliveryId: delivery.deliveryId, requestId: delivery.requestId, status: next.status,
       receiptPending: Boolean(next.pendingReceipt),
-    });
+    })];
     if (!reporting) {
-      emitRealtime('request.updated', resourceRooms({ shelterId: delivery.shelterId }), {
-        requestId: delivery.requestId, shelterId: delivery.shelterId,
-      });
-      emitRealtime('inventory.updated', resourceRooms({ centerId: delivery.centerId }), {
-        centerId: delivery.centerId, itemType: delivery.itemType,
-      });
+      events.push(
+        emitRealtime('request.updated', resourceRooms({ shelterId: delivery.shelterId }), {
+          requestId: delivery.requestId, shelterId: delivery.shelterId,
+        }),
+        emitRealtime('inventory.updated', resourceRooms({ centerId: delivery.centerId }), {
+          centerId: delivery.centerId, itemType: delivery.itemType,
+        }),
+      );
     }
+    await Promise.all(events);
     return next;
   }
 

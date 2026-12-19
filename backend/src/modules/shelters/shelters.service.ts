@@ -94,7 +94,7 @@ export class SheltersService {
       throw error;
     }
 
-    emitRealtime('shelter.updated', resourceRooms({ shelterId: profile.shelterId }), {
+    await emitRealtime('shelter.updated', resourceRooms({ shelterId: profile.shelterId }), {
       shelterId: profile.shelterId, status: profile.status,
     });
 
@@ -162,7 +162,7 @@ export class SheltersService {
       throw error;
     }
 
-    emitRealtime('request.created', resourceRooms({ shelterId }), {
+    await emitRealtime('request.created', resourceRooms({ shelterId }), {
       requestId, shelterId, status: record.status,
     });
 
@@ -337,7 +337,7 @@ export class SheltersService {
       throw error;
     }
 
-    emitRealtime('request.updated', resourceRooms({ shelterId: existing.shelterId }), {
+    await emitRealtime('request.updated', resourceRooms({ shelterId: existing.shelterId }), {
       requestId, shelterId: existing.shelterId, status,
     });
 
@@ -401,7 +401,7 @@ export class SheltersService {
       throw error;
     }
 
-    emitRealtime('request.updated', resourceRooms({ shelterId: existing.shelterId }), {
+    await emitRealtime('request.updated', resourceRooms({ shelterId: existing.shelterId }), {
       requestId, shelterId: existing.shelterId, status: 'CANCELLED',
     });
 

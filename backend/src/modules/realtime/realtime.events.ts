@@ -14,9 +14,11 @@ export function resourceRooms(input: {
   ];
 }
 
-export function emitRealtime(type: string, rooms: RealtimeRoom[], data: Record<string, unknown>): void {
-  void getRealtimeService().emit(type, rooms, data).catch((error: unknown) => {
+export async function emitRealtime(type: string, rooms: RealtimeRoom[], data: Record<string, unknown>): Promise<void> {
+  try {
+    await getRealtimeService().emit(type, rooms, data);
+  } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown realtime publishing error';
     console.error(`Realtime event ${type} could not be published: ${message}`);
-  });
+  }
 }

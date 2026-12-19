@@ -104,6 +104,9 @@ Resources:
         - Name: centerId
           AttributeDataType: String
           Mutable: true
+        - Name: shelterId
+          AttributeDataType: String
+          Mutable: true
 
   UserPoolClient:
     Type: AWS::Cognito::UserPoolClient
@@ -282,6 +285,11 @@ Resources:
                 - dynamodb:DeleteItem
                 - dynamodb:TransactWriteItems
               Resource: !GetAtt Table.Arn
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource:
+                - !GetAtt Table.Arn
+                - !Sub ${Table.Arn}/index/GSI1
 
   WebSocketApi:
     Type: AWS::ApiGatewayV2::Api

@@ -139,7 +139,7 @@ export class BundlesService {
       throw error;
     }
 
-    emitRealtime('inventory.updated', resourceRooms({ centerId: input.centerId }), {
+    await emitRealtime('inventory.updated', resourceRooms({ centerId: input.centerId }), {
       centerId: input.centerId, itemType: input.itemType,
     });
 
