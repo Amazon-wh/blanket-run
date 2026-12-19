@@ -39,6 +39,7 @@ export interface Delivery extends Omit<Reservation, 'status'> {
   status: 'ASSIGNED' | 'PICKUP_PENDING' | 'IN_TRANSIT' | 'DELIVERED' | 'CANCELLED' | 'EXPIRED';
   deliveredQuantity: number;
   remainingQuantity: number;
+  pickedUpAt?: string;
   pendingReceipt?: Receipt;
   reallocationRequired?: boolean;
   lastReceipt?: Receipt & { receivedQuantity: number; receivedAt: string; receivedBy: string; receiptNotes?: string };

@@ -1,3 +1,4 @@
+import { Localized } from '../../locales/i18n';
 import { House, ClipboardList } from 'lucide-react';
 import { PageIntro } from '../../components/PageIntro';
 import { Button } from '../../components/ui/button';
@@ -177,8 +178,8 @@ export function ShelterOverviewPage() {
             <form onSubmit={handleRegister} className="grid max-w-xl gap-3 rounded-2xl border border-border bg-card p-5 sm:grid-cols-2">
               <label className="text-sm">Shelter name<input className="block w-full rounded border p-2" name="name" required minLength={2} maxLength={150} /></label>
               <label className="text-sm">Location<input className="block w-full rounded border p-2" name="location" required minLength={2} maxLength={300} /></label>
-              <label className="text-sm">Latitude<input className="block w-full rounded border p-2" name="latitude" type="number" step="any" min={-90} max={90} required /></label>
-              <label className="text-sm">Longitude<input className="block w-full rounded border p-2" name="longitude" type="number" step="any" min={-180} max={180} required /></label>
+              <label className="text-sm"><Localized text="Latitude" /><input className="block w-full rounded border p-2" name="latitude" type="number" step="any" min={-90} max={90} required /></label>
+              <label className="text-sm"><Localized text="Longitude" /><input className="block w-full rounded border p-2" name="longitude" type="number" step="any" min={-180} max={180} required /></label>
               <Button className="rounded bg-primary px-3 py-2 text-sm text-white" disabled={submitting}>Save shelter</Button>
             </form>
           )}
@@ -218,8 +219,8 @@ export function ShelterOverviewPage() {
               onChange={(e) => setItemType(e.target.value as ItemType)}
               className="mt-1 w-full rounded-lg border border-input px-3 py-2 text-sm"
             >
-              <option value="BLANKET">Blanket</option>
-              <option value="JACKET">Jacket</option>
+              <option value="BLANKET"><Localized text="Blanket" /></option>
+              <option value="JACKET"><Localized text="Jacket" /></option>
             </select>
           </div>
 
@@ -241,15 +242,15 @@ export function ShelterOverviewPage() {
 
             <div>
               <label htmlFor="shelter-field-3" className="block text-xs font-medium text-foreground">
-                Urgency
+                <Localized text="Urgency" />
               </label>
               <select id="shelter-field-3"
                 value={urgency}
                 onChange={(e) => setUrgency(e.target.value as UrgencyLevel)}
                 className="mt-1 w-full rounded-lg border border-input px-3 py-2 text-sm"
               >
-                <option value="CRITICAL">Critical</option>
-                <option value="HIGH">High</option>
+                <option value="CRITICAL"><Localized text="Critical" /></option>
+                <option value="HIGH"><Localized text="High" /></option>
                 <option value="MEDIUM">Medium</option>
                 <option value="LOW">Low</option>
               </select>
@@ -298,7 +299,7 @@ export function ShelterOverviewPage() {
 
         <section className="lg:col-span-3 rounded-2xl border border-border bg-card p-6 shadow-sm">
           <h2 className="text-lg font-bold text-foreground">
-            Shelter requests
+            <Localized text="Shelter requests" />
           </h2>
           {loading ? (
             <p className="mt-4 text-sm text-muted-foreground">Loading requests...</p>
@@ -408,8 +409,8 @@ export function ShelterRequestsPage() {
             className="rounded-lg border border-input bg-white px-3 py-1.5 text-xs"
           >
             <option value="ALL">All Urgencies</option>
-            <option value="CRITICAL">Critical</option>
-            <option value="HIGH">High</option>
+            <option value="CRITICAL"><Localized text="Critical" /></option>
+            <option value="HIGH"><Localized text="High" /></option>
             <option value="MEDIUM">Medium</option>
             <option value="LOW">Low</option>
           </select>
@@ -419,8 +420,8 @@ export function ShelterRequestsPage() {
             className="rounded-lg border border-input bg-white px-3 py-1.5 text-xs"
           >
             <option value="ALL">All Items</option>
-            <option value="BLANKET">Blankets</option>
-            <option value="JACKET">Jackets</option>
+            <option value="BLANKET"><Localized text="Blankets" /></option>
+            <option value="JACKET"><Localized text="Jackets" /></option>
           </select>
           <Link
             to="/shelter"
@@ -449,12 +450,12 @@ export function ShelterRequestsPage() {
             <thead className="bg-muted/50 text-left text-xs font-semibold text-muted-foreground">
               <tr>
                 <th className="px-4 py-3">Request ID</th>
-                <th className="px-4 py-3">Item</th>
+                <th className="px-4 py-3"><Localized text="Item" /></th>
                 <th className="px-4 py-3">Requested</th>
                 <th className="px-4 py-3">Set aside</th>
-                <th className="px-4 py-3">Delivered</th>
-                <th className="px-4 py-3">Urgency</th>
-                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3"><Localized text="Delivered" /></th>
+                <th className="px-4 py-3"><Localized text="Urgency" /></th>
+                <th className="px-4 py-3"><Localized text="Status" /></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -620,7 +621,7 @@ export function ShelterRequestDetailPage() {
 
             <dl className="grid grid-cols-2 gap-3 text-xs">
               <div>
-                <dt className="text-muted-foreground">Shelter</dt>
+                <dt className="text-muted-foreground"><Localized text="Shelter" /></dt>
                 <dd className="font-medium text-foreground">
                   {request.shelterName || request.shelterId}
                 </dd>
@@ -638,7 +639,7 @@ export function ShelterRequestDetailPage() {
                 </dd>
               </div>
               <div>
-                <dt className="text-muted-foreground">Delivered</dt>
+                <dt className="text-muted-foreground"><Localized text="Delivered" /></dt>
                 <dd className="font-medium text-emerald-700">
                   {request.deliveredQuantity}
                 </dd>
@@ -674,15 +675,15 @@ export function ShelterRequestDetailPage() {
               </div>
               <div>
                 <label htmlFor="shelter-field-6" className="block text-xs font-medium text-foreground">
-                  Urgency
+                  <Localized text="Urgency" />
                 </label>
                 <select id="shelter-field-6"
                   value={urgency}
                   onChange={(e) => setUrgency(e.target.value as UrgencyLevel)}
                   className="mt-1 w-full rounded-lg border border-input px-3 py-2 text-sm"
                 >
-                  <option value="CRITICAL">CRITICAL</option>
-                  <option value="HIGH">HIGH</option>
+                  <option value="CRITICAL"><Localized text="CRITICAL" /></option>
+                  <option value="HIGH"><Localized text="HIGH" /></option>
                   <option value="MEDIUM">MEDIUM</option>
                   <option value="LOW">LOW</option>
                 </select>
@@ -691,7 +692,7 @@ export function ShelterRequestDetailPage() {
 
             <div>
               <label htmlFor="shelter-field-7" className="block text-xs font-medium text-foreground">
-                Notes
+                <Localized text="Notes" />
               </label>
               <textarea id="shelter-field-7"
                 rows={2}

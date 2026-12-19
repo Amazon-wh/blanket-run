@@ -1,3 +1,4 @@
+import { Localized } from '../../locales/i18n';
 import { Dialog } from '../../components/ui/dialog';
 import { PackageCheck, Boxes, QrCode } from 'lucide-react';
 import { PageIntro } from '../../components/PageIntro';
@@ -244,7 +245,7 @@ export function CentreOverviewPage() {
                 <th className="px-4 py-3">Donation</th>
                 <th className="px-4 py-3">Items</th>
                 <th className="px-4 py-3">Method</th>
-                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3"><Localized text="Status" /></th>
                 <th className="px-4 py-3 text-right">Action</th>
               </tr>
             </thead>
@@ -306,13 +307,13 @@ export function CentreOverviewPage() {
                 <p className="text-lg font-bold text-emerald-800">
                   {stock.available}
                 </p>
-                <p className="text-xs text-emerald-700">Available</p>
+                <p className="text-xs text-emerald-700"><Localized text="Available" /></p>
               </div>
               <div className="rounded-lg bg-amber-50 p-2">
                 <p className="text-lg font-bold text-amber-800">
                   {stock.reserved}
                 </p>
-                <p className="text-xs text-amber-700">Reserved</p>
+                <p className="text-xs text-amber-700"><Localized text="Reserved" /></p>
               </div>
               <div className="rounded-lg bg-indigo-50 p-2">
                 <p className="text-lg font-bold text-indigo-800">
@@ -324,7 +325,7 @@ export function CentreOverviewPage() {
                 <p className="text-lg font-bold text-sky-800">
                   {stock.delivered}
                 </p>
-                <p className="text-xs text-sky-700">Delivered</p>
+                <p className="text-xs text-sky-700"><Localized text="Delivered" /></p>
               </div>
             </div>
           </div>
@@ -565,10 +566,10 @@ export function CentreInventoryPage() {
             <thead className="bg-muted/50 text-left text-xs font-semibold text-muted-foreground">
               <tr>
                 <th className="px-4 py-3">Item Type</th>
-                <th className="px-4 py-3">Available</th>
-                <th className="px-4 py-3">Reserved</th>
+                <th className="px-4 py-3"><Localized text="Available" /></th>
+                <th className="px-4 py-3"><Localized text="Reserved" /></th>
                 <th className="px-4 py-3">Picked Up</th>
-                <th className="px-4 py-3">Delivered</th>
+                <th className="px-4 py-3"><Localized text="Delivered" /></th>
                 <th className="px-4 py-3">Total Received</th>
                 <th className="px-4 py-3">Invariant</th>
               </tr>
@@ -631,8 +632,8 @@ export function CentreInventoryPage() {
               onChange={(e) => setItemType(e.target.value as ItemType)}
               className="mt-1 w-full rounded-lg border border-input px-3 py-2 text-sm"
             >
-              <option value="BLANKET">BLANKET</option>
-              <option value="JACKET">JACKET</option>
+              <option value="BLANKET"><Localized text="BLANKET" /></option>
+              <option value="JACKET"><Localized text="JACKET" /></option>
             </select>
           </div>
           <div>
@@ -836,8 +837,8 @@ export function CentreBundlesPage() {
               onChange={(e) => setItemType(e.target.value as ItemType)}
               className="mt-1 w-full rounded-lg border border-input px-3 py-2 text-sm"
             >
-              <option value="BLANKET">BLANKET</option>
-              <option value="JACKET">JACKET</option>
+              <option value="BLANKET"><Localized text="BLANKET" /></option>
+              <option value="JACKET"><Localized text="JACKET" /></option>
             </select>
           </div>
           <div>

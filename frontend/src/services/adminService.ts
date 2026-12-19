@@ -18,7 +18,7 @@ export interface MapDelivery {
   deliveryId: string; requestId: string; centerId: string; shelterId: string; volunteerId: string;
   status: string; itemType: ItemType; urgency: UrgencyLevel; quantity: number;
   deliveredQuantity: number; remainingQuantity: number; route: GeoPoint[];
-  reallocationRequired: boolean; hasPendingReceipt: boolean; expiresAt: string;
+  reallocationRequired: boolean; hasPendingReceipt: boolean; expiresAt: string; updatedAt?: string; pickedUpAt?: string;
 }
 export interface MapSnapshot {
   centres: MapCentre[]; shelters: MapShelter[]; volunteers: MapVolunteer[]; requests: MapRequest[]; activeDeliveries: MapDelivery[];

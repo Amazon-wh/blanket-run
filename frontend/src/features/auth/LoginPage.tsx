@@ -1,3 +1,4 @@
+import { Localized, LanguageSelector } from '../../locales/i18n';
 import { ArrowRight, Boxes, ClipboardList, Gift, House, Truck } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -66,14 +67,15 @@ export function LoginPage() {
       <header className="border-b border-border bg-card">
         <div className="mx-auto max-w-6xl px-4 py-3 sm:px-8"><Brand /></div>
       </header>
+      <div className="mx-auto max-w-6xl px-4 pt-4 sm:px-8"><LanguageSelector /></div>
       <main className="mx-auto grid max-w-6xl items-start gap-6 px-4 py-8 sm:px-8 sm:py-12 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
         <Card className="p-5 sm:p-7">
-          <h1 className="text-3xl font-extrabold tracking-tight">Sign in</h1>
+          <h1 className="text-3xl font-extrabold tracking-tight"><Localized text="Sign in" /></h1>
           <form onSubmit={(event) => void submit(event, 'account')} className="mt-5 grid gap-4">
-            <label className="grid gap-1.5 text-sm font-bold">Email
+            <label className="grid gap-1.5 text-sm font-bold"><Localized text="Email" />
               <Input type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} />
             </label>
-            <label className="grid gap-1.5 text-sm font-bold">Password
+            <label className="grid gap-1.5 text-sm font-bold"><Localized text="Password" />
               <Input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} />
             </label>
             {error?.form === 'account' && <Alert role="alert" className="bg-rose-50 text-rose-900">{error.message}</Alert>}

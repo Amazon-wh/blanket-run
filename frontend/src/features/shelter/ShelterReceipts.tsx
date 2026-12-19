@@ -1,3 +1,4 @@
+import { Localized } from '../../locales/i18n';
 import { Button } from '../../components/ui/button';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
@@ -31,7 +32,7 @@ function ReceiptForm({ delivery, busy, confirm }: { delivery: Delivery; busy: bo
         <textarea className={field} name="notes" required={mismatch} maxLength={500} />
       </label>
       <Button className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white disabled:opacity-50" disabled={busy}>
-        Confirm receipt
+        <Localized text="Confirm receipt" />
       </Button>
     </form>
   );
