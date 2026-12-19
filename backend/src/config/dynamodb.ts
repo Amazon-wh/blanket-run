@@ -92,6 +92,10 @@ export const KeyBuilder = {
     PK: `NOTIFICATION#${userId}`,
     SK: `EVENT#${isoTimestamp}#${eventId}`,
   }),
+  rateLimit: (category: string, identifierHash: string, windowStartSec: number) => ({
+    PK: `RATELIMIT#${category}#${identifierHash}`,
+    SK: `WINDOW#${windowStartSec}`,
+  }),
 } as const;
 
 let docClientInstance: DynamoDBDocumentClient | undefined;

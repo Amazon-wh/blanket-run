@@ -29,14 +29,40 @@ import { createDispatchRouter } from '../modules/dispatch/dispatch.routes';
 import { DispatchService } from '../modules/dispatch/dispatch.service';
 import { MatchingService } from '../modules/dispatch/matching.service';
 import { authenticate } from '../middleware/authenticate';
+import { attachRateLimiter, type DynamoRateLimiter } from '../middleware/rateLimit';
 import { createNearbyRouter } from './nearby';
 import { verifyDynamoDbAccess } from '../config/readiness';
 import type { TokenVerifier } from '../services/tokenVerifier';
+
+const DEFAULT_READINESS_TIMEOUT_MS = 2500;
 
 export interface ApiRouterOptions {
   tokenVerifier?: TokenVerifier;
   dynamoRepository?: DynamoRepository;
   uploadService?: DonationUploadService;
+  rateLimiter?: DynamoRateLimiter;
+  enableRateLimit?: boolean;
+  checkReadiness?: () => Promise<void>;
+  readinessTimeoutMs?: number;
+}
+
+async function runWithTimeout(
+  fn: () => Promise<void>,
+  timeoutMs: number,
+): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      fn(),
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error('READINESS_TIMEOUT')), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) {
+      clearTimeout(timer);
+    }
+  }
 }
 
 export function createApiRouter(options?: ApiRouterOptions): Router {
@@ -72,12 +98,31 @@ export function createApiRouter(options?: ApiRouterOptions): Router {
     });
   });
 
+  if (options?.enableRateLimit || options?.rateLimiter) {
+    router.use(
+      attachRateLimiter({
+        limiter: options.rateLimiter,
+        enabled: options.enableRateLimit ?? true,
+      }),
+    );
+  }
+
   router.get('/health/ready', authenticate(options?.tokenVerifier), async (_req, res) => {
+    const check = options?.checkReadiness ?? verifyDynamoDbAccess;
+    const timeoutMs = options?.readinessTimeoutMs ?? DEFAULT_READINESS_TIMEOUT_MS;
     try {
-      await verifyDynamoDbAccess();
-      res.json({ status: 'ok', dependencies: { dynamodb: 'ok', indexes: ['GSI1', 'GSI2', 'GSI3'] } });
+      await runWithTimeout(check, timeoutMs);
+      res.status(200).json({
+        status: 'ok',
+        dependencies: { dynamodb: 'ok', indexes: ['GSI1', 'GSI2', 'GSI3'] },
+      });
     } catch {
-      res.status(503).json({ error: { code: 'SERVICE_UNAVAILABLE', message: 'DynamoDB readiness check failed' } });
+      res.status(503).json({
+        error: {
+          code: 'SERVICE_UNAVAILABLE',
+          message: 'DynamoDB readiness check failed',
+        },
+      });
     }
   });
 
