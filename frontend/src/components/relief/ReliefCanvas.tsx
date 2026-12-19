@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import {
   AmbientLight, DirectionalLight, Group, Mesh, MeshStandardMaterial, OrthographicCamera,
-  Scene, WebGLRenderer, BoxGeometry, CylinderGeometry, SphereGeometry, ConeGeometry,
+  Scene, WebGLRenderer, BoxGeometry, CylinderGeometry, SphereGeometry, ConeGeometry, MathUtils,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { ReliefStage } from './ReliefVisual';
@@ -12,7 +12,7 @@ const coral = '#d96146';
 const green = '#33806e';
 const cream = '#ffe7af';
 
-function buildModel(stage: ReliefStage) {
+function buildJourney() {
   const model = new Group();
   const materials = new Map<string, MeshStandardMaterial>();
   function mesh(geometry: BoxGeometry | SphereGeometry | CylinderGeometry | ConeGeometry, color: string, x: number, y: number, z: number, parent = model) {
@@ -31,70 +31,168 @@ function buildModel(stage: ReliefStage) {
   function box(w: number, h: number, d: number, color: string, x: number, y: number, z: number, parent = model) {
     return mesh(new RoundedBoxGeometry(w, h, d, 3, Math.min(w, h, d, 0.24) * 0.42), color, x, y, z, parent);
   }
-  function blanket(w: number, d: number, y: number, color: string, band: string, z = 0, rotation = 0) {
+  const blankets = [green, amber, coral, '#f5dca0'].map((color, index) => {
     const fold = new Group();
     model.add(fold);
-    fold.rotation.y = rotation;
-    fold.position.set(0, y, z);
-    box(w, 0.32, d, color, 0, 0, 0, fold);
-    box(w * 0.14, 0.33, d + 0.012, band, -w * 0.24, 0, 0, fold);
-    box(w * 0.045, 0.33, d + 0.012, band, -w * 0.12, 0, 0, fold);
-    for (let i = 0; i < 7; i++) {
-      box(0.085, 0.025, 0.027, band, w * (i - 3) / 12, 0.047, d / 2, fold);
+    const width = 1.71 - index * 0.06;
+    const band = index === 3 ? '#b96242' : cream;
+    box(width, 0.17, 0.99, color, 0, 0, 0, fold);
+    box(width * 0.15, 0.18, 1, band, -width * 0.23, 0, 0, fold);
+    for (let i = 0; i < 6; i++) {
+      box(0.065, 0.024, 0.022, band, width * (i - 2.5) / 10, 0.015, 0.495, fold);
+    }
+    return fold;
+  });
+
+  const parcel = new Group();
+  model.add(parcel);
+  box(1.94, 0.08, 1.36, amber, 0, 0.04, 0, parcel);
+  const sideFlaps: Group[] = [];
+  const endFlaps: Group[] = [];
+  for (const side of [-1, 1]) {
+    box(0.085, 0.78, 1.36, '#d69747', side * 0.93, 0.42, 0, parcel);
+    box(1.94, 0.78, 0.085, '#e7ab5e', 0, 0.42, side * 0.64, parcel);
+    const sideFlap = new Group();
+    sideFlap.position.set(side * 0.95, 0.81, 0);
+    parcel.add(sideFlap);
+    box(0.52, 0.05, 1.34, '#edba74', -side * 0.26, 0, 0, sideFlap);
+    sideFlaps.push(sideFlap);
+    const endFlap = new Group();
+    endFlap.position.set(0, 0.85, side * 0.67);
+    parcel.add(endFlap);
+    box(1.91, 0.05, 0.67, '#e5a856', 0, 0, -side * 0.335, endFlap);
+    endFlaps.push(endFlap);
+  }
+  box(0.47, 0.25, 0.025, '#fff0cf', 0, 0.48, 0.685, parcel);
+  for (const y of [0.45, 0.52]) box(0.24, 0.018, 0.029, '#b47a49', 0, y, 0.688, parcel);
+
+  const truck = new Group();
+  model.add(truck);
+  box(3.48, 0.28, 1.62, coral, 0, 0.47, 0, truck);
+  box(1.03, 1.08, 1.52, coral, 1.24, 0.93, 0, truck);
+  box(0.6, 0.39, 1.54, '#a7d3d6', 1.31, 1.19, 0, truck);
+  box(0.06, 0.16, 1.12, cream, 1.75, 0.55, 0, truck);
+  box(2.28, 0.12, 1.55, '#ebba72', -0.59, 0.59, 0, truck);
+  box(2.28, 1.33, 0.1, '#e7ad58', -0.59, 1.32, -0.75, truck);
+  box(0.11, 1.33, 1.5, '#d1954c', 0.5, 1.32, 0, truck);
+  const cargoCover = new Group();
+  cargoCover.position.set(0, 2.03, -0.75);
+  truck.add(cargoCover);
+  box(2.37, 0.13, 1.63, '#f3c985', -0.59, 0, 0.75, cargoCover);
+  box(2.29, 1.31, 0.1, '#f4bc6a', -0.59, -0.71, 1.5, cargoCover);
+  const doors: Group[] = [];
+  for (const side of [-1, 1]) {
+    const door = new Group();
+    door.position.set(-1.75, 0.65, side * 0.75);
+    truck.add(door);
+    box(0.09, 1.35, 0.73, '#dba057', 0, 0.67, -side * 0.365, door);
+    box(0.125, 0.095, 0.15, cream, -0.04, 0.6, -side * 0.57, door);
+    doors.push(door);
+    for (const x of [-1.02, 1.05]) {
+      mesh(new CylinderGeometry(0.31, 0.31, 0.18, 24), ink, x, 0.30, side * 0.79, truck).rotation.x = Math.PI / 2;
+      mesh(new CylinderGeometry(0.14, 0.14, 0.19, 20), '#e8c68b', x, 0.30, side * 0.81, truck).rotation.x = Math.PI / 2;
     }
   }
-
-  if (stage === 'give') {
-    blanket(2.7, 1.65, 0.42, green, cream, 0.04, -0.09);
-    blanket(2.55, 1.59, 0.75, amber, cream, 0.02, 0.06);
-    blanket(2.38, 1.48, 1.08, coral, cream, -0.05, 0.16);
-    blanket(2.12, 1.37, 1.4, '#f5dca0', '#b96242', -0.15, 0.03);
-  } else if (stage === 'pack') {
-    box(2.3, 0.16, 1.6, amber, 0, 0.36, 0);
-    for (const side of [-1, 1]) {
-      box(2.3, 0.86, 0.09, '#d69747', 0, 0.84, side * 0.76);
-      box(0.09, 0.86, 1.56, '#e7ab5e', side * 1.12, 0.84, 0);
-      box(2.28, 0.075, 0.57, '#e5a856', 0, 1.37, side * 0.99).rotation.x = -side * 0.48;
-      box(0.57, 0.075, 1.52, '#ecb673', side * 1.37, 1.38, 0).rotation.z = side * 0.48;
-    }
-    blanket(2.08, 1.34, 1.08, green, cream);
-    blanket(1.91, 1.16, 1.39, coral, cream, -0.02, 0.07);
-  } else {
-    const van = new Group();
-    van.position.set(-0.6, 0.24, 0.62);
-    model.add(van);
-    box(2.05, 0.62, 0.99, coral, 0, 0.38, 0, van);
-    box(1.35, 0.69, 0.98, '#f5b658', -0.28, 0.74, 0, van);
-    box(0.59, 0.5, 0.92, coral, 0.63, 0.74, 0, van);
-    box(0.4, 0.28, 0.93, '#a7d3d6', 0.68, 0.81, 0, van);
-    for (const x of [-0.58, 0.65]) for (const z of [-0.49, 0.49]) {
-      const wheel = mesh(new CylinderGeometry(0.24, 0.24, 0.14, 24), ink, x, 0.23, z, van);
-      wheel.rotation.x = Math.PI / 2;
-      mesh(new CylinderGeometry(0.111, 0.111, 0.148, 20), '#e8c68b', x, 0.23, z, van).rotation.x = Math.PI / 2;
-    }
-    box(1.35, 1.14, 1.02, '#fff0d1', 0.77, 0.84, -0.8);
-    const roof = mesh(new ConeGeometry(1.02, 0.62, 4), green, 0.77, 1.65, -0.8);
-    roof.rotation.y = Math.PI / 4;
-    box(0.35, 0.58, 0.035, '#ae633d', 0.77, 0.58, -0.278);
-    box(0.21, 0.25, 0.038, '#78b8c2', 1.15, 0.96, -0.276);
-    mesh(new ConeGeometry(0.31, 0.83, 16), '#4a8c62', -0.55, 0.77, -1.15);
-  }
-
-  const base = mesh(new CylinderGeometry(2.28, 2.39, 0.23, 64), stage === 'give' ? '#f2c769' : stage === 'pack' ? '#a8c6a2' : '#acd0dc', 0, 0.12, 0);
+  const base = box(6.15, 0.18, 3.15, '#e8c38a', 0, -0.10, 0);
   base.castShadow = false;
-  return model;
+  const baseColor = (base.material as MeshStandardMaterial).color;
+  const packedColor = baseColor.clone().set('#b4c9a4');
+  const deliveredColor = baseColor.clone().set('#abccd8');
+  const givingColor = baseColor.clone();
+
+  function pose(progress: number) {
+    const packing = Math.min(progress, 1);
+    const loading = MathUtils.clamp(progress - 1, 0, 1);
+    const reset = Math.max(0, progress - 2);
+    const packMovement = ease(packing, 0.72, 1);
+    const loadMovement = ease(loading, 0.27, 0.76);
+    const truckArrival = ease(loading, 0, 0.32);
+    const truckDeparture = ease(reset, 0, 0.74);
+    const nextStack = ease(reset, 0.60, 1);
+    const boxArrival = ease(packing, 0, 0.25);
+    const boxScale = MathUtils.lerp(1, 0.56, ease(loading, 0.08, 0.40));
+    const closed = ease(packing, 0.76, 1);
+    const openAngle = 2.28 * (1 - closed);
+
+    parcel.position.set(
+      MathUtils.lerp(3.3, 0.9, boxArrival) - 1.95 * packMovement + 1.80 * loadMovement + 6.8 * truckDeparture,
+      0.61 * ease(loading, 0.12, 0.31) + 0.20 * Math.sin(Math.PI * loadMovement),
+      0,
+    );
+    parcel.visible = progress > 0.005 && reset < 0.72;
+    parcel.scale.setScalar(boxScale);
+    sideFlaps.forEach((flap, index) => { flap.rotation.z = (index ? -1 : 1) * openAngle; });
+    endFlaps.forEach((flap, index) => { flap.rotation.x = (index ? 1 : -1) * openAngle; });
+
+    truck.position.x = 1.35 + 5.6 * (1 - truckArrival) + 6.8 * truckDeparture;
+    truck.visible = loading > 0 && reset < 0.78;
+    const doorsOpen = ease(loading, 0.06, 0.30) * (1 - ease(loading, 0.79, 1));
+    doors.forEach((door, index) => { door.rotation.y = (index ? 1 : -1) * doorsOpen * 1.95; });
+    // The cargo cover hinges up so the box is visible as it enters.
+    cargoCover.rotation.x = -0.78 * doorsOpen;
+
+    blankets.forEach((fold, index) => {
+      // Pick up the upper layers first and lay them into the parcel from bottom to top.
+      const order = blankets.length - 1 - index;
+      const movement = ease(packing, 0.21 + order * 0.072, 0.48 + order * 0.072);
+      const height = (0.18 + order * 0.17) * boxScale;
+      const initialX = -0.45 - 5.1 * (1 - nextStack) * Number(reset > 0);
+      const stackY = 0.13 + index * 0.18;
+      if (reset > 0.58) {
+        fold.visible = nextStack > 0;
+        fold.position.set(initialX, stackY, 0.02);
+        fold.scale.setScalar(1);
+        fold.rotation.y = index % 2 ? 0.06 : -0.04;
+      } else {
+        fold.visible = reset < 0.55 && (loading < 0.94 || progress < 2);
+        fold.position.set(
+          MathUtils.lerp(-0.45, parcel.position.x, movement),
+          MathUtils.lerp(stackY, parcel.position.y + height, movement) + 0.98 * Math.sin(Math.PI * movement),
+          0.02,
+        );
+        fold.scale.setScalar(MathUtils.lerp(1, boxScale, movement));
+        fold.rotation.y = (index % 2 ? 0.06 : -0.04) * (1 - movement);
+      }
+    });
+
+    if (progress <= 1) baseColor.copy(givingColor).lerp(packedColor, packing);
+    else if (progress <= 2) baseColor.copy(packedColor).lerp(deliveredColor, loading);
+    else baseColor.copy(deliveredColor).lerp(givingColor, nextStack);
+  }
+
+  return { model, pose };
 }
 
-export default function ReliefCanvas({ stage, turn, onReady, onUnavailable }: {
+function ease(value: number, start: number, end: number) {
+  const t = MathUtils.clamp((value - start) / (end - start), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+const stagePose: Record<ReliefStage, number> = { give: 0, pack: 1, deliver: 2 };
+
+function disposeModel(model: Group) {
+  const materials = new Set<MeshStandardMaterial>();
+  model.traverse((object) => {
+    if (!(object instanceof Mesh)) return;
+    object.geometry.dispose();
+    materials.add(object.material as MeshStandardMaterial);
+  });
+  materials.forEach((material) => material.dispose());
+}
+
+export default function ReliefCanvas({ stage, request, active, instant, wrap, onReady, onUnavailable, onSettled }: {
   stage: ReliefStage;
-  turn: number;
+  request: number;
+  active: boolean;
+  instant: boolean;
+  wrap: boolean;
   onReady: () => void;
   onUnavailable: () => void;
+  onSettled?: (request: number) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
-  const angle = useRef(turn);
-  const turnFrame = useRef(0);
-  const renderFrame = useRef<() => void>(() => {});
+  const initial = useRef({ stage, request });
+  const update = useRef<(stage: ReliefStage, request: number, active: boolean, instant: boolean, wrap: boolean) => void>(() => {});
 
   useEffect(() => {
     const element = host.current;
@@ -108,12 +206,13 @@ export default function ReliefCanvas({ stage, turn, onReady, onUnavailable }: {
     }
 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
-    renderer.domElement.setAttribute('aria-hidden', 'true');
-    renderer.domElement.style.display = 'block';
-    element.appendChild(renderer.domElement);
+    const canvas = renderer.domElement;
+    canvas.setAttribute('aria-hidden', 'true');
+    canvas.style.display = 'block';
+    element.appendChild(canvas);
 
     const scene = new Scene();
-    const model = buildModel(stage);
+    const { model, pose } = buildJourney();
     scene.add(model, new AmbientLight('#fff4da', 2.0));
     const key = new DirectionalLight('#fffaf0', 2.6);
     key.position.set(3, 6, 4);
@@ -122,73 +221,124 @@ export default function ReliefCanvas({ stage, turn, onReady, onUnavailable }: {
     scene.add(key, rim);
 
     const camera = new OrthographicCamera(-3, 3, 3, -3, 0.1, 50);
-    camera.position.set(5, 4.1, 6.6);
-    camera.lookAt(0, 0.7, 0);
+    camera.position.set(-4.7, 4.25, 8.7);
+    camera.lookAt(0, 0.82, 0);
+
+    let progress = stagePose[initial.current.stage];
+    let target = progress;
+    let targetStage = initial.current.stage;
+    let targetRequest = initial.current.request;
+    let playing = false;
+    let animation: number | undefined;
+    let previousTime: number | undefined;
+    let lastSettled: number | undefined;
     let ready = false;
-    const draw = () => {
-      if (document.hidden || !element.clientWidth || !element.clientHeight) return;
-      const width = element.clientWidth;
-      const height = element.clientHeight;
+    let contextLost = false;
+
+    function draw() {
+      if (contextLost || document.hidden || !element?.clientWidth || !element.clientHeight) return;
+      pose(progress);
+      renderer.render(scene, camera);
+      if (!ready) {
+        ready = true;
+        onReady();
+      }
+      if (progress === target && lastSettled !== targetRequest) {
+        lastSettled = targetRequest;
+        onSettled?.(targetRequest);
+      }
+    }
+
+    function stop() {
+      if (animation !== undefined) cancelAnimationFrame(animation);
+      animation = undefined;
+      previousTime = undefined;
+    }
+
+    function schedule() {
+      if (animation === undefined && playing && !document.hidden && !contextLost && progress !== target) {
+        animation = requestAnimationFrame(advance);
+      }
+    }
+
+    function advance(now: number) {
+      animation = undefined;
+      const distance = Math.min(Math.abs(target - progress), Math.min(now - (previousTime ?? now), 50) / 1600);
+      progress += Math.sign(target - progress) * distance;
+      if (Math.abs(target - progress) < 0.0001) progress = target;
+      if (progress === 3 && target === 3) progress = target = 0;
+      previousTime = progress === target ? undefined : now;
+      draw();
+      schedule();
+    }
+
+    update.current = (nextStage, nextRequest, active, instantChange, wrapNext) => {
+      targetRequest = nextRequest;
+      const nextTarget = nextStage === 'give' && wrapNext && progress >= 2 ? 3 : stagePose[nextStage];
+      if (targetStage !== nextStage || (progress !== target && target !== nextTarget)) {
+        targetStage = nextStage;
+        target = nextTarget;
+        lastSettled = undefined;
+      }
+      playing = active;
+      if (!active || instantChange) stop();
+      if (instantChange) progress = target = stagePose[nextStage];
+      draw();
+      schedule();
+    };
+
+    function resize() {
+      if (contextLost || !element) return;
+      const { clientWidth: width, clientHeight: height } = element;
+      if (!width || !height) return;
       const aspect = width / height;
-      const viewHeight = Math.max(4.8, 5.1 / aspect);
+      const viewHeight = Math.max(5.2, 6.9 / aspect);
       camera.left = -viewHeight * aspect / 2;
       camera.right = viewHeight * aspect / 2;
       camera.top = viewHeight / 2;
       camera.bottom = -viewHeight / 2;
       camera.updateProjectionMatrix();
       renderer.setSize(width, height);
-      model.rotation.y = angle.current * Math.PI / 4;
-      renderer.render(scene, camera);
-      if (!ready) {
-        ready = true;
-        onReady();
+      draw();
+    }
+
+    function visibilityChanged() {
+      if (document.hidden) stop();
+      else {
+        draw();
+        schedule();
       }
-    };
-    renderFrame.current = draw;
+    }
+
     function lost(event: Event) {
       event.preventDefault();
+      contextLost = true;
+      stop();
       onUnavailable();
     }
-    renderer.domElement.addEventListener('webglcontextlost', lost);
-    const observer = new ResizeObserver(draw);
+
+    canvas.addEventListener('webglcontextlost', lost);
+    const observer = new ResizeObserver(resize);
     observer.observe(element);
-    document.addEventListener('visibilitychange', draw);
-    draw();
+    document.addEventListener('visibilitychange', visibilityChanged);
+    resize();
+
     return () => {
+      stop();
       observer.disconnect();
-      document.removeEventListener('visibilitychange', draw);
-      renderer.domElement.removeEventListener('webglcontextlost', lost);
-      renderFrame.current = () => {};
-      const disposed = new Set<MeshStandardMaterial>();
-      model.traverse((object) => {
-        if (!(object instanceof Mesh)) return;
-        object.geometry.dispose();
-        const material = object.material as MeshStandardMaterial;
-        if (!disposed.has(material)) {
-          material.dispose();
-          disposed.add(material);
-        }
-      });
+      document.removeEventListener('visibilitychange', visibilityChanged);
+      canvas.removeEventListener('webglcontextlost', lost);
+      update.current = () => {};
+      disposeModel(model);
       renderer.dispose();
       renderer.forceContextLoss();
-      renderer.domElement.remove();
+      canvas.remove();
     };
-  }, [stage, onReady, onUnavailable]);
+  }, [onReady, onUnavailable, onSettled]);
 
   useEffect(() => {
-    const from = angle.current;
-    if (from === turn) return;
-    const started = performance.now();
-    function drawTurn(now: number) {
-      const progress = Math.min(1, (now - started) / 240);
-      angle.current = from + (turn - from) * (1 - (1 - progress) ** 3);
-      renderFrame.current();
-      if (progress < 1 && !document.hidden) turnFrame.current = requestAnimationFrame(drawTurn);
-      else angle.current = turn;
-    }
-    turnFrame.current = requestAnimationFrame(drawTurn);
-    return () => cancelAnimationFrame(turnFrame.current);
-  }, [turn]);
+    update.current(stage, request, active, instant, wrap);
+  }, [stage, request, active, instant, wrap]);
 
   return <div ref={host} className="absolute inset-0" />;
 }

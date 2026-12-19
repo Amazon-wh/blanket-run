@@ -1,6 +1,6 @@
 import { m, useReducedMotion } from 'framer-motion';
-import { ArrowDown, ArrowRight, ArrowUpRight, Gift, PackageCheck, Truck } from 'lucide-react';
-import { useState } from 'react';
+import { ArrowDown, ArrowRight, ArrowUpRight, Gift, PackageCheck, Pause, Play, Snowflake, Truck } from 'lucide-react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { Brand } from '../../components/Brand';
@@ -16,12 +16,59 @@ const steps = [
   { id: 'deliver', label: 'Deliver', title: 'Deliver to shelters', description: 'Volunteers drop off supplies and shelter staff confirm what arrived.', icon: Truck, color: 'bg-sky' },
 ] as const;
 
+const flakes = Array.from({ length: 44 }, (_, index) => ({
+  left: `${(index * 37 + 5) % 100}%`,
+  size: `${8 + (index * 7) % 13}px`,
+  delay: `-${(index * 17) % 210 / 10}s`,
+  duration: `${8 + index % 11}s`,
+  drift: `${(index * 19) % 100 - 50}px`,
+}));
+
 export function HomePage() {
   const { t } = useTranslation();
   const { user, isCheckingAuth } = useAuth();
   const reduced = useReducedMotion();
-  const [stage, setStage] = useState<ReliefStage>('give');
-  const selected = steps.find((step) => step.id === stage) ?? steps[0];
+  const hero = useRef<HTMLElement>(null);
+  const [selection, setSelection] = useState<{ stage: ReliefStage; manual: boolean; instant: boolean; request: number }>({ stage: 'give', manual: false, instant: false, request: 0 });
+  const [settledRequest, setSettledRequest] = useState(-1);
+  const [paused, setPaused] = useState(false);
+  const [inView, setInView] = useState(false);
+  const [sceneInView, setSceneInView] = useState(false);
+  const hold = useRef({ request: -1, remaining: 2000 });
+  const [pageVisible, setPageVisible] = useState(() => !document.hidden);
+  const selected = steps.find((step) => step.id === selection.stage) ?? steps[0];
+  const motionAllowed = !reduced && !paused && pageVisible;
+  const playing = motionAllowed && sceneInView;
+
+  useEffect(() => {
+    const element = hero.current;
+    if (!element) return;
+    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting), { threshold: 0.1 });
+    observer.observe(element);
+    const updateVisibility = () => setPageVisible(!document.hidden);
+    document.addEventListener('visibilitychange', updateVisibility);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', updateVisibility);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!playing || settledRequest !== selection.request) return;
+    if (hold.current.request !== selection.request) hold.current = { request: selection.request, remaining: 2000 };
+    const stageHold = hold.current;
+    const started = performance.now();
+    const timer = window.setTimeout(() => {
+      setSelection(({ stage, request }) => {
+        const next = (steps.findIndex((step) => step.id === stage) + 1) % steps.length;
+        return { stage: steps[next].id, manual: false, instant: false, request: request + 1 };
+      });
+    }, stageHold.remaining);
+    return () => {
+      window.clearTimeout(timer);
+      stageHold.remaining = Math.max(0, stageHold.remaining - (performance.now() - started));
+    };
+  }, [playing, selection.request, settledRequest]);
   const accountLink = user ? ROLE_HOME_PATH[user.role] : '/login';
   const accountLabel = user ? 'Open dashboard' : 'Sign in';
 
@@ -39,32 +86,62 @@ export function HomePage() {
         </nav>
       </header>
       <main id="main-content">
-        <section className="mx-auto grid max-w-[82rem] items-center gap-7 px-4 pt-7 pb-12 sm:px-8 sm:pt-9 lg:grid-cols-[0.85fr_1.15fr] lg:gap-10 lg:pb-16">
-          <m.div initial={reduced ? false : { opacity: 0.75, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} className="py-5 sm:py-8">
-            <h1 className="max-w-[12ch] text-[clamp(3.15rem,6.1vw,6.2rem)] leading-[0.96] font-semibold tracking-[-0.049em] text-balance">
-              {t('Help someone')} <span className="block text-primary">{t('stay warm.')}</span>
-            </h1>
-            <p className="mt-5 max-w-[36ch] text-lg leading-relaxed text-muted-foreground sm:text-xl">
-              {t('Blanket Run gets donated blankets and jackets to shelters that need them.')}
-            </p>
-            <div className="mt-7 flex flex-wrap items-center gap-3">
-              <Button asChild className="min-h-12 px-5"><Link to="/login#demo">{t('Try the demo')} <ArrowRight aria-hidden /></Link></Button>
-              <Button asChild variant="ghost" className="min-h-12"><a href="#how-it-works">{t('How it works')} <ArrowDown aria-hidden /></a></Button>
-            </div>
-          </m.div>
-          <div className={cn('rounded-[1.9rem] border border-foreground/10 p-2 sm:p-3', selected.color)}>
-            <ReliefVisual stage={stage} className="aspect-[5/4] rounded-[1.4rem] sm:aspect-[1.48]" />
-            <div className="grid gap-3 px-2 pt-2.5 pb-1.5 sm:grid-cols-[1fr_auto] sm:items-center sm:px-3">
-              <div aria-live="polite">
-                <h2 className="text-lg leading-tight font-semibold">{t(selected.title)}</h2>
-                <p className="mt-0.5 max-w-[42ch] text-sm leading-snug text-foreground/85">{t(selected.description)}</p>
+        <section ref={hero} className="relative isolate">
+          {!reduced && <div aria-hidden="true" className="hero-snow pointer-events-none absolute inset-0 z-10 overflow-hidden" data-playing={motionAllowed && inView}>
+            {flakes.map((flake, index) => (
+              <Snowflake
+                key={flake.left}
+                className={cn('hero-snowflake', index >= 28 && 'hidden sm:block')}
+                strokeWidth={1.65}
+                style={{
+                  left: flake.left,
+                  '--flake-size': flake.size,
+                  '--fall-duration': flake.duration,
+                  '--fall-delay': flake.delay,
+                  '--fall-drift': flake.drift,
+                } as CSSProperties}
+              />
+            ))}
+          </div>}
+          <div className="mx-auto grid max-w-[82rem] items-center gap-7 px-4 pt-7 pb-12 sm:px-8 sm:pt-9 lg:grid-cols-[0.85fr_1.15fr] lg:gap-10 lg:pb-16">
+            <m.div initial={reduced ? false : { opacity: 0.75, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} className="relative z-20 py-5 sm:py-8">
+              <h1 className="max-w-[12ch] text-[clamp(3.15rem,6.1vw,6.2rem)] leading-[0.96] font-semibold tracking-[-0.049em] text-balance">
+                {t('Help someone')} <span className="block text-primary">{t('stay warm.')}</span>
+              </h1>
+              <p className="mt-5 max-w-[36ch] text-lg leading-relaxed text-muted-foreground sm:text-xl">
+                {t('Blanket Run gets donated blankets and jackets to shelters that need them.')}
+              </p>
+              <div className="mt-7 flex flex-wrap items-center gap-3">
+                <Button asChild className="min-h-12 px-5"><Link to="/login#demo">{t('Try the demo')} <ArrowRight aria-hidden /></Link></Button>
+                <Button asChild variant="ghost" className="min-h-12"><a href="#how-it-works">{t('How it works')} <ArrowDown aria-hidden /></a></Button>
               </div>
-              <div className="flex items-center gap-1" role="group" aria-label={t('Explore the supply journey')}>
-                {steps.map(({ id, label }) => (
-                  <Button key={id} type="button" aria-pressed={stage === id} variant={stage === id ? 'default' : 'ghost'} className="px-3" onClick={() => setStage(id)}>
-                    {t(label)}
-                  </Button>
-                ))}
+            </m.div>
+            <div className={cn('relative z-20 rounded-[1.9rem] border border-foreground/10 p-2 transition-colors duration-300 sm:p-3', selected.color)}>
+              <ReliefVisual stage={selection.stage} request={selection.request} active={playing} instant={selection.instant}
+                wrap={!selection.manual && selection.stage === 'give'} onSettled={setSettledRequest} onVisibilityChange={setSceneInView}
+                className="aspect-[5/4] rounded-[1.4rem] sm:aspect-[1.48]" />
+              <div className="grid gap-3 px-2 pt-2.5 pb-1.5 sm:grid-cols-[1fr_auto] sm:items-center sm:px-3">
+                <div aria-live={selection.manual ? 'polite' : 'off'} aria-atomic="true">
+                  <h2 className="text-lg leading-tight font-semibold">{t(selected.title)}</h2>
+                  <p className="mt-0.5 max-w-[42ch] text-sm leading-snug text-foreground/85">{t(selected.description)}</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t('Explore the supply journey')}>
+                  {steps.map(({ id, label }) => (
+                    <Button key={id} type="button" aria-pressed={selection.stage === id} variant={selection.stage === id ? 'default' : 'ghost'} className="px-3" onClick={() => setSelection((current) => ({ stage: id, manual: true, instant: paused, request: current.request + 1 }))}>
+                      {t(label)}
+                    </Button>
+                  ))}
+                  {!reduced && <Button
+                    type="button"
+                    variant="ghost"
+                    className="size-11 px-0"
+                    aria-label={t(paused ? 'Resume animations' : 'Pause animations')}
+                    title={t(paused ? 'Resume animations' : 'Pause animations')}
+                    onClick={() => setPaused((value) => !value)}
+                  >
+                    {paused ? <Play aria-hidden /> : <Pause aria-hidden />}
+                  </Button>}
+                </div>
               </div>
             </div>
           </div>

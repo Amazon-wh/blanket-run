@@ -1,4 +1,3 @@
-import { RotateCcw, RotateCw } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
@@ -30,18 +29,22 @@ export function ReliefPoster({ stage, className, decorative = false }: { stage: 
   />;
 }
 
-export function ReliefVisual({ stage, className }: { stage: ReliefStage; className?: string }) {
-  return <SceneFrame key={stage} stage={stage} className={className} />;
-}
-
-function SceneFrame({ stage, className }: { stage: ReliefStage; className?: string }) {
-  const { t } = useTranslation();
+export function ReliefVisual({ stage, className, active = true, instant = false, wrap = false, request = 0, onSettled, onVisibilityChange }: {
+  stage: ReliefStage;
+  className?: string;
+  active?: boolean;
+  instant?: boolean;
+  wrap?: boolean;
+  request?: number;
+  onSettled?: (request: number) => void;
+  onVisibilityChange?: (visible: boolean) => void;
+}) {
   const reduced = useReducedMotion();
   const frame = useRef<HTMLDivElement>(null);
   const [inView, setInView] = useState(false);
+  const [hasEntered, setHasEntered] = useState(false);
   const [available, setAvailable] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [turn, setTurn] = useState(0);
   const ready = useCallback(() => setAvailable(true), []);
   const unavailable = useCallback(() => { setFailed(true); setAvailable(false); }, []);
 
@@ -49,24 +52,36 @@ function SceneFrame({ stage, className }: { stage: ReliefStage; className?: stri
     const element = frame.current;
     if (!element || reduced) return;
     const observer = new IntersectionObserver(([entry]) => {
-      setInView(entry.isIntersecting);
-      if (!entry.isIntersecting) setAvailable(false);
+      const visible = entry.isIntersecting && entry.intersectionRatio >= 0.05;
+      setInView(visible);
+      onVisibilityChange?.(visible);
+      if (visible) setHasEntered(true);
     }, { threshold: 0.05 });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [reduced]);
+  }, [reduced, onVisibilityChange]);
 
-  const interactive = inView && !reduced && !failed;
+  useEffect(() => {
+    if (reduced) setAvailable(false);
+    if (reduced || failed) onSettled?.(request);
+  }, [reduced, failed, request, onSettled]);
+
+  const showCanvas = hasEntered && !reduced && !failed;
+  const posters: ReliefStage[] = onSettled ? ['give', 'pack', 'deliver'] : [stage];
   return (
     <div ref={frame} data-art={artwork[stage].tone} className={cn('relief-visual relative isolate aspect-square overflow-hidden rounded-[2rem]', className)}>
-      <ReliefPoster stage={stage} className={cn('absolute inset-0 transition-opacity', available && interactive && 'opacity-0')} />
-      {interactive && <Suspense fallback={null}><Canvas stage={stage} turn={turn} onReady={ready} onUnavailable={unavailable} /></Suspense>}
-      {available && interactive && (
-        <div className="absolute right-3 bottom-3 z-10 flex gap-2">
-          <Button type="button" variant="outline" className="size-11 px-0" aria-label={t('Rotate left')} onClick={() => setTurn((value) => value - 1)}><RotateCcw aria-hidden /></Button>
-          <Button type="button" variant="outline" className="size-11 px-0" aria-label={t('Rotate right')} onClick={() => setTurn((value) => value + 1)}><RotateCw aria-hidden /></Button>
-        </div>
-      )}
+      {posters.map((poster) => (
+        <ReliefPoster
+          key={poster}
+          stage={poster}
+          decorative={poster !== stage}
+          className={cn('absolute inset-0', (poster !== stage || (showCanvas && available)) && 'opacity-0')}
+        />
+      ))}
+      {showCanvas && <Suspense fallback={null}>
+        <Canvas stage={stage} request={request} active={active && inView} instant={instant} wrap={wrap}
+          onReady={ready} onUnavailable={unavailable} onSettled={onSettled} />
+      </Suspense>}
     </div>
   );
 }

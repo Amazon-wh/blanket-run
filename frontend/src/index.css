@@ -68,10 +68,31 @@
   .relief-visual[data-art="deliver"] { background: #d3e7ef; }
 }
 
+.hero-snow { container-type: size; }
+
+.hero-snowflake {
+  position: absolute;
+  top: 0;
+  width: var(--flake-size);
+  height: var(--flake-size);
+  color: #597f90;
+  animation: hero-snowfall var(--fall-duration) linear var(--fall-delay) infinite;
+  animation-play-state: paused;
+}
+
+.hero-snow[data-playing="true"] .hero-snowflake { animation-play-state: running; }
+
+@keyframes hero-snowfall {
+  0% { opacity: 0; transform: translate3d(0, -26px, 0) rotate(-25deg); }
+  13%, 85% { opacity: 0.68; }
+  100% { opacity: 0; transform: translate3d(var(--fall-drift), 100cqh, 0) rotate(105deg); }
+}
+
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes sheet-in { from { transform: translateX(-100%); } to { transform: translateX(0); } }
 
 @media (prefers-reduced-motion: reduce) {
+  .hero-snow { display: none; }
   *, *::before, *::after {
     scroll-behavior: auto !important;
     animation-duration: 0.01ms !important;
