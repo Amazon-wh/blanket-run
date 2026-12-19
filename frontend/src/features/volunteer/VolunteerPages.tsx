@@ -1,3 +1,4 @@
+import { Localized } from '../../locales/i18n';
 import { Truck, ClipboardList } from 'lucide-react';
 import { Card } from '../../components/ui/surfaces';
 import { PageIntro } from '../../components/PageIntro';
@@ -87,7 +88,7 @@ export function VolunteerOverviewPage() {
     <div className="space-y-5">
       <DataModeBanner useMock={isDemoSession} />
       <PageIntro title="Find a delivery" description="Choose a pickup you can make and bring the supplies to a shelter." icon={Truck}
-        action={<Button variant="outline" asChild><Link to="/volunteer/tasks">My deliveries</Link></Button>} />
+        action={<Button variant="outline" asChild><Link to="/volunteer/tasks"><Localized text="My deliveries" /></Link></Button>} />
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {loading && <p role="status">Loading volunteer profile…</p>}
       {!loading && (!profile || !profile.location) && !isDemoSession && (
@@ -95,8 +96,8 @@ export function VolunteerOverviewPage() {
           <h2 className="font-semibold sm:col-span-2">Set up your volunteer profile</h2>
           <label className="text-sm">Name<input className={input} name="name" defaultValue={user?.name} required maxLength={120} /></label>
           <label className="text-sm">Area<input className={input} name="area" required maxLength={200} /></label>
-          <label className="text-sm">Latitude<input className={input} name="latitude" type="number" step="any" min={-90} max={90} required /></label>
-          <label className="text-sm">Longitude<input className={input} name="longitude" type="number" step="any" min={-180} max={180} required /></label>
+          <label className="text-sm"><Localized text="Latitude" /><input className={input} name="latitude" type="number" step="any" min={-90} max={90} required /></label>
+          <label className="text-sm"><Localized text="Longitude" /><input className={input} name="longitude" type="number" step="any" min={-180} max={180} required /></label>
           <label className="text-sm">Vehicle
             <select className={input} name="vehicleType">{['FOOT', 'BICYCLE', 'MOTORCYCLE', 'CAR', 'VAN', 'TRUCK'].map((vehicle) =>
               <option key={vehicle} value={vehicle}>{vehicle.toLowerCase()}</option>)}</select>
@@ -173,7 +174,7 @@ export function VolunteerTasksPage() {
 
   return (
     <div className="space-y-4">
-      <Link className="text-sm underline" to="/volunteer">Find a delivery</Link>
+      <Link className="text-sm underline" to="/volunteer"><Localized text="Find a delivery" /></Link>
       <PageIntro title="My deliveries" description="Open a delivery to see where to go and what to do next." icon={ClipboardList} />
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {loading && <p role="status">Loading tasks…</p>}
@@ -182,7 +183,7 @@ export function VolunteerTasksPage() {
           <span className="mb-3 grid size-11 place-items-center rounded-xl bg-mint"><Truck aria-hidden /></span>
           <h2 className="font-bold">You have no deliveries yet</h2>
           <p className="my-2 text-sm text-muted-foreground">Choose an available pickup to get started.</p>
-          <Button asChild><Link to="/volunteer">Find a delivery</Link></Button>
+          <Button asChild><Link to="/volunteer"><Localized text="Find a delivery" /></Link></Button>
         </Card>
       )}
       {tasks.map((task) => (

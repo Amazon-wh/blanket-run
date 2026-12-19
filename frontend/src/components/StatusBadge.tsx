@@ -1,3 +1,4 @@
+import { Localized } from '../locales/i18n';
 import { Badge } from './ui/surfaces';
 
 interface StatusBadgeProps {
@@ -49,5 +50,5 @@ export function statusLabel(value: string) {
 }
 
 export function StatusBadge({ value }: StatusBadgeProps) {
-  return <Badge className={BADGE_CLASSES[value] ?? 'border-border bg-muted text-foreground'}>{statusLabel(value)}</Badge>;
+  return <Badge className={BADGE_CLASSES[value] ?? 'border-border bg-muted text-foreground'}><Localized text={statusLabel(value)} /></Badge>;
 }

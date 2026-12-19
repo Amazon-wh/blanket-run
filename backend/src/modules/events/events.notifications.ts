@@ -99,6 +99,17 @@ export class NotificationProcessor {
           ...(detail.longitude !== undefined ? { longitude: detail.longitude } : {}),
         };
 
+        if (detail.entityType === 'STOCK' || detail.entityType === 'REQUEST') {
+          await this.realtimeService.emit({
+            room: 'admins',
+            event: 'heatmap.updated',
+            eventId: detail.eventId,
+            timestamp: detail.timestamp,
+            version: detail.version,
+            data: { layer: detail.entityType === 'STOCK' ? 'supply' : 'demand' },
+          });
+        }
+
         for (const room of detail.targetRooms) {
           try {
             await this.realtimeService.emit({

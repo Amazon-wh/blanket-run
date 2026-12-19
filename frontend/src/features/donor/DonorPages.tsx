@@ -1,3 +1,4 @@
+import { Localized } from '../../locales/i18n';
 import { Gift, ClipboardList } from 'lucide-react';
 import { PageIntro } from '../../components/PageIntro';
 import { Button } from '../../components/ui/button';
@@ -229,7 +230,7 @@ export function DonorOverviewPage() {
         <Button asChild variant="outline"><Link
           to="/donor/donations"
         >
-          My donations
+          <Localized text="My donations" />
         </Link></Button>
       } />
 
@@ -270,14 +271,14 @@ export function DonorOverviewPage() {
                     }
                     className="mt-1 w-full rounded-lg border border-input bg-white px-2.5 py-1.5 text-sm"
                   >
-                    <option value="BLANKET">Blanket</option>
-                    <option value="JACKET">Jacket</option>
+                    <option value="BLANKET"><Localized text="Blanket" /></option>
+                    <option value="JACKET"><Localized text="Jacket" /></option>
                   </select>
                 </div>
 
                 <div>
                   <label htmlFor={`donation-quantity-${idx}`} className="block text-xs font-medium text-foreground">
-                    Quantity
+                    <Localized text="Quantity" />
                   </label>
                   <input id={`donation-quantity-${idx}`}
                     type="number"
@@ -295,7 +296,7 @@ export function DonorOverviewPage() {
 
                 <div>
                   <label htmlFor={`donation-condition-${idx}`} className="block text-xs font-medium text-foreground">
-                    Condition
+                    <Localized text="Condition" />
                   </label>
                   <select id={`donation-condition-${idx}`}
                     value={item.condition}
@@ -517,7 +518,7 @@ export function DonorDonationsPage() {
         <Button asChild variant="outline"><Link
           to="/donor"
         >
-          Give supplies
+          <Localized text="Give supplies" />
         </Link></Button>
       } />
 

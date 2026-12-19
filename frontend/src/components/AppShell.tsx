@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import { LanguageSelector, Localized } from '../locales/i18n';
 import { Activity, Boxes, ClipboardList, Gift, House, LayoutGrid, LogOut, Map, Menu, PackageCheck, QrCode, Truck, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -69,6 +71,7 @@ function ConnectionDetails() {
 }
 
 export function AppShell() {
+  const { t } = useTranslation();
   const { user, isDemoSession, isCheckingAuth, loginDemoRole, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -98,19 +101,19 @@ export function AppShell() {
         {NAV_BY_ROLE[user.role].map(({ to, label, icon: Icon, end }) => (
           <NavLink key={to} to={to} end={end} onClick={() => setMobileOpen(false)} className={({ isActive }) =>
             `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-bold transition-colors ${isActive ? 'bg-primary text-white' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`
-          }><Icon className="size-[18px]" aria-hidden />{label}</NavLink>
+          }><Icon className="size-[18px]" aria-hidden /><Localized text={label} /></NavLink>
         ))}
       </nav>
       {isDemoSession && (
         <div className="rounded-2xl bg-muted p-3">
-          <label htmlFor={`demo-role-${mode}`} className="block text-sm font-bold">Try another demo role</label>
+          <label htmlFor={`demo-role-${mode}`} className="block text-sm font-bold"><Localized text="Try another demo role" /></label>
           <select id={`demo-role-${mode}`} className="mt-2 min-h-11 w-full rounded-xl border border-input bg-card px-2 text-sm" value={user.role} onChange={(event) => {
             const role = event.target.value as Role;
             loginDemoRole(role);
             setMobileOpen(false);
             navigate(ROLE_HOME_PATH[role]);
           }}>
-            {Object.entries(ROLE_LABELS).map(([role, label]) => <option key={role} value={role}>{label}</option>)}
+            {Object.entries(ROLE_LABELS).map(([role, label]) => <option key={role} value={role}>{t(label)}</option>)}
           </select>
         </div>
       )}
@@ -133,12 +136,13 @@ export function AppShell() {
                 trigger={<Button type="button" variant="outline" className="px-3 lg:hidden"><Menu aria-hidden /> Menu</Button>}>
                 {renderNavigation('mobile')}
               </Sheet>
-              <span className="text-sm font-bold sm:text-base">{ROLE_LABELS[user.role]}</span>
+              <span className="text-sm font-bold sm:text-base">{t(ROLE_LABELS[user.role])}</span>
               {isDemoSession && <Badge className="border-transparent bg-accent">Demo</Badge>}
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="hidden max-w-48 truncate text-sm text-muted-foreground sm:block">{user.name}</span>
-              <Button type="button" variant="ghost" onClick={() => { logout(); navigate('/login'); }}><LogOut aria-hidden /> Sign out</Button>
+              <LanguageSelector />
+              <Button type="button" variant="ghost" onClick={() => { logout(); navigate('/login'); }}><LogOut aria-hidden /> <Localized text="Sign out" /></Button>
             </div>
           </div>
         </header>

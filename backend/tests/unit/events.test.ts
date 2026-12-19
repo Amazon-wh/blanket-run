@@ -56,6 +56,26 @@ function makeDomainDetail(overrides?: Partial<DomainEventDetail>): DomainEventDe
 }
 
 describe('DynamoDB Streams & EventBridge async processing', () => {
+  it.each([
+    ['STOCK', 'inventory.changed', 'supply'],
+    ['REQUEST', 'shelter.request.changed', 'demand'],
+  ] as const)('publishes an admin heatmap refresh for %s without a geohash', async (entityType, event, layer) => {
+    const db = new InMemoryDynamoRepository() as unknown as DynamoRepository;
+    const service = new RealtimeService();
+    const publish = vi.spyOn(service, 'emit').mockResolvedValue(undefined as never);
+    const consumer = new NotificationProcessor(db, { realtimeService: service });
+    const detail = makeDomainDetail({ entityType, event, targetRooms: [], notifyUserIds: [] });
+    delete detail.geohash;
+
+    await consumer.process(detail);
+    await consumer.process(detail);
+
+    expect(publish).toHaveBeenCalledExactlyOnceWith({
+      room: 'admins', event: 'heatmap.updated', eventId: detail.eventId,
+      timestamp: detail.timestamp, version: detail.version, data: { layer },
+    });
+  });
+
   it('maps domain records and ignores internal/loop-prone items safely', () => {
     const ignoredItems = [
       { PK: 'CONNECTION#c1', SK: 'METADATA' },

@@ -74,7 +74,7 @@ export class AdminMapService {
             shelterId: delivery.shelterId, volunteerId: delivery.volunteerId, status: delivery.status,
             urgency: shelterRequest.urgency, itemType: delivery.itemType, quantity: delivery.quantity, remainingQuantity: delivery.remainingQuantity,
             deliveredQuantity: delivery.deliveredQuantity, hasPendingReceipt: Boolean(delivery.pendingReceipt),
-            reallocationRequired: Boolean(delivery.reallocationRequired), expiresAt: delivery.expiresAt, updatedAt: delivery.updatedAt,
+            reallocationRequired: Boolean(delivery.reallocationRequired), expiresAt: delivery.expiresAt, updatedAt: delivery.updatedAt, pickedUpAt: delivery.pickedUpAt,
             route: [
               volunteer?.geohash ? point(volunteer) : null,
               delivery.status !== 'IN_TRANSIT' && centre ? point(centre) : null,

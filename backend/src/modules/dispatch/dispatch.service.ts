@@ -273,7 +273,7 @@ export class DispatchService {
       if (record.status !== 'CONFIRMED' || delivery.status !== 'PICKUP_PENDING') {
         throw stateConflict('Accept the reservation before scanning its pickup QR code.');
       }
-      const next: Delivery = { ...delivery, status: 'IN_TRANSIT', updatedAt: nextTimestamp(delivery.updatedAt, now) };
+      const next: Delivery = { ...delivery, status: 'IN_TRANSIT', pickedUpAt: now, updatedAt: nextTimestamp(delivery.updatedAt, now) };
       await this.repo.transact([
         this.repo.reservation({ ...record, status: 'PICKED_UP', updatedAt: nextTimestamp(record.updatedAt, now) }, record, 'live', now),
         this.repo.delivery(next, delivery),

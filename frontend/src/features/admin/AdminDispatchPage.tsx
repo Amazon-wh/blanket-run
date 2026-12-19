@@ -1,3 +1,7 @@
+import { Localized } from '../../locales/i18n';
+import { useTranslation } from 'react-i18next';
+import { getHeatmap } from '../../services/analyticsService';
+import { OperationsAlerts } from './OperationsAlerts';
 import { Map as MapIcon, ClipboardList, Boxes, Truck } from 'lucide-react';
 import { PageIntro } from '../../components/PageIntro';
 import { Button } from '../../components/ui/button';
@@ -34,7 +38,23 @@ function requestLabel(request: MapRequest, snapshot: MapSnapshot) {
 }
 
 export function AdminDispatchPage({ mode = 'map' }: { mode?: Mode }) {
+  const { t } = useTranslation();
+  const [heatmapMode, setHeatmapMode] = useState<'off' | 'supply' | 'demand'>('off');
+  const [heatmapData, setHeatmapData] = useState<Awaited<ReturnType<typeof getHeatmap>>>();
+  const [heatmapError, setHeatmapError] = useState(false);
+  const [heatmapRevision, setHeatmapRevision] = useState(0);
   const { isDemoSession } = useAuth();
+  useRealtimeRefresh(() => setHeatmapRevision((value) => value + 1),
+    ['heatmap.updated', 'inventory.updated', 'request.created', 'request.updated', 'emergency.created']);
+  useEffect(() => {
+    if (mode !== 'map' || isDemoSession || heatmapMode === 'off') return;
+    let current = true;
+    setHeatmapError(false);
+    void getHeatmap().then((data) => {
+      if (current) setHeatmapData(data);
+    }).catch(() => { if (current) setHeatmapError(true); });
+    return () => { current = false; };
+  }, [mode, isDemoSession, heatmapMode, heatmapRevision]);
   const api = useMemo(() => adminApi(isDemoSession), [isDemoSession]);
   const [snapshot, setSnapshot] = useState(empty);
   const [selection, setSelection] = useState<Selection | null>(null);
@@ -65,7 +85,12 @@ export function AdminDispatchPage({ mode = 'map' }: { mode?: Mode }) {
     }
   }, [selection]);
 
-  const refresh = useCallback(async () => setSnapshot(await api.snapshot()), [api]);
+  const snapshotRequest = useRef(0);
+  const refresh = useCallback(async () => {
+    const request = ++snapshotRequest.current;
+    const next = await api.snapshot();
+    if (request === snapshotRequest.current) setSnapshot(next);
+  }, [api]);
   useRealtimeRefresh(() => {
     void refresh().catch((err: unknown) => setError(dispatchError(err)));
   }, [
@@ -74,11 +99,11 @@ export function AdminDispatchPage({ mode = 'map' }: { mode?: Mode }) {
   ]);
   useEffect(() => {
     let cancelled = false;
-    void api.snapshot().then((data) => { if (!cancelled) setSnapshot(data); })
+    void refresh()
       .catch((err: unknown) => { if (!cancelled) setError(dispatchError(err)); })
       .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
-  }, [api]);
+    return () => { cancelled = true; snapshotRequest.current += 1; };
+  }, [refresh]);
 
   const deliveries = snapshot.activeDeliveries.filter((delivery) => (!itemFilter || delivery.itemType === itemFilter) &&
     (!urgency || delivery.urgency === urgency) && (!deliveryStatus || delivery.status === deliveryStatus));
@@ -218,12 +243,13 @@ export function AdminDispatchPage({ mode = 'map' }: { mode?: Mode }) {
   return (
     <div className="space-y-4">
       <DataModeBanner useMock={isDemoSession} />
+      {mode === 'map' && !isDemoSession && <OperationsAlerts deliveries={snapshot.activeDeliveries} />}
       <PageIntro
         title={mode === 'map' ? 'Delivery map' : mode === 'requests' ? 'Shelter requests' : mode === 'inventory' ? 'Stock by centre' : 'Active deliveries'}
         description={mode === 'map' ? 'See where supplies are, which shelters need them, and where deliveries are going.' : mode === 'requests' ? 'Review what shelters need and organise deliveries.' : mode === 'inventory' ? 'Choose a collection centre to see what it has in stock.' : 'Check where each delivery is headed and what still needs to arrive.'}
         icon={mode === 'map' ? MapIcon : mode === 'requests' ? ClipboardList : mode === 'inventory' ? Boxes : Truck}
         action={<div className="flex flex-wrap gap-2">
-          {mode !== 'map' && <Button variant="outline" asChild><Link to="/admin/map">Delivery map</Link></Button>}
+          {mode !== 'map' && <Button variant="outline" asChild><Link to="/admin/map"><Localized text="Delivery map" /></Link></Button>}
           <Button variant="outline" disabled={busy} onClick={() => void run(refresh)}>Refresh operations</Button>
         </div>}
       />
@@ -239,10 +265,10 @@ export function AdminDispatchPage({ mode = 'map' }: { mode?: Mode }) {
         </div>)}
       </dl>
       <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-border bg-card p-4">
-        <label className="text-sm">Item <select className={select} value={itemFilter} onChange={(event) => setItemFilter(event.target.value as ItemType | '')}>
-          <option value="">All items</option><option value="BLANKET">Blankets</option><option value="JACKET">Jackets</option>
+        <label className="text-sm"><Localized text="Item" /> <select className={select} value={itemFilter} onChange={(event) => setItemFilter(event.target.value as ItemType | '')}>
+          <option value="">All items</option><option value="BLANKET"><Localized text="Blankets" /></option><option value="JACKET"><Localized text="Jackets" /></option>
         </select></label>
-        <label className="text-sm">Urgency <select className={select} value={urgency} onChange={(event) => setUrgency(event.target.value)}>
+        <label className="text-sm"><Localized text="Urgency" /> <select className={select} value={urgency} onChange={(event) => setUrgency(event.target.value)}>
           <option value="">All priorities</option>{['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].map((item) => <option key={item} value={item}>{statusLabel(item)}</option>)}
         </select></label>
         <label className="text-sm">Delivery status <select className={select} value={deliveryStatus} onChange={(event) => setDeliveryStatus(event.target.value)}>
@@ -260,8 +286,19 @@ export function AdminDispatchPage({ mode = 'map' }: { mode?: Mode }) {
                   {layerLabels[kind]}
                 </label>)}
               </fieldset>
+              {!isDemoSession && <label className="block text-sm">
+                {t('Heatmap')} <select className={select} value={heatmapMode}
+                  onChange={(event) => setHeatmapMode(event.target.value as typeof heatmapMode)}>
+                  <option value="off">{t('Off')}</option>
+                  <option value="supply">{t('Supply')}</option>
+                  <option value="demand">{t('Demand')}</option>
+                </select>
+              </label>}
+              {heatmapMode !== 'off' && heatmapError && <p role="alert">{t('Unable to load heatmap.')}</p>}
               <Suspense fallback={<div role="status" className="h-[440px] rounded border border-slate-200 bg-slate-100 p-4">Loading map…</div>}>
-                <CommandMap pins={pins} lines={lines} selected={selection?.id ?? null} />
+                <CommandMap pins={pins} lines={lines} selected={selection?.id ?? null}
+                  heatmap={!isDemoSession && heatmapMode !== 'off' && heatmapData
+                    ? { mode: heatmapMode, buckets: heatmapData[heatmapMode] } : undefined} />
               </Suspense>
               <p className="text-xs text-muted-foreground">Dashed lines show straight-line route estimates.</p>
               {route && <p className="text-sm font-medium" role="status">{route.estimate.totalDistanceKm.toFixed(1)} km · {Math.ceil(route.estimate.totalDurationMinutes)} min · {route.estimate.source === 'AMAZON_LOCATION' ? 'Amazon Location' : 'Straight-line estimate'}</p>}
@@ -330,9 +367,9 @@ export function AdminDispatchPage({ mode = 'map' }: { mode?: Mode }) {
               </article>}
               {!isDemoSession && <details className="text-sm"><summary className="cursor-pointer font-medium">Override assignment</summary>
                 <form className="mt-2 grid gap-2" onSubmit={(event) => override(event, activeRequest)}>
-                  <label>Centre <select className={select} name="centre" required><option value="">Select centre</option>{snapshot.centres.map((centre) =>
+                  <label><Localized text="Centre" /> <select className={select} name="centre" required><option value="">Select centre</option>{snapshot.centres.map((centre) =>
                     <option value={centre.centerId} key={centre.centerId}>{centre.name}</option>)}</select></label>
-                  <label>Volunteer <select className={select} name="volunteer" required><option value="">Select volunteer</option>{snapshot.volunteers.map((volunteer) =>
+                  <label><Localized text="Volunteer" /> <select className={select} name="volunteer" required><option value="">Select volunteer</option>{snapshot.volunteers.map((volunteer) =>
                     <option key={volunteer.volunteerId} value={volunteer.volunteerId}>{volunteer.volunteerId}</option>)}</select></label>
                   <label>Units <input className={select} name="quantity" type="number" min={1} required /></label>
                   <label>Bundle ID <input className={select} name="bundle" /></label>

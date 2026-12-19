@@ -1,3 +1,4 @@
+import { i18n } from '../locales/i18n';
 import type {
   ApiErrorCode,
   ApiErrorEnvelope,
@@ -73,8 +74,14 @@ async function parseErrorResponse(response: Response): Promise<ApiClientError> {
     try {
       const payload = (await response.json()) as Partial<ApiErrorEnvelope>;
       if (payload?.error?.message) {
+        const localizedErrors: Record<string, string> = {
+          VALIDATION_ERROR: 'Please check the form and try again.',
+          FORBIDDEN: 'You do not have permission for this action.',
+          UNAUTHORIZED: 'Please sign in again.',
+        };
+        const localized = localizedErrors[payload.error.code];
         return new ApiClientError(
-          payload.error.message,
+          localized && i18n.language === 'hi' ? i18n.t(localized) : payload.error.message,
           response.status,
           payload.error.code || 'INTERNAL_ERROR',
           payload.error.details,

@@ -1,3 +1,5 @@
+import { OperationsAlerts } from './OperationsAlerts';
+import { Localized } from '../../locales/i18n';
 import { BarChart3, Boxes, ClipboardList, LayoutGrid, Map, Truck } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -41,11 +43,11 @@ export function AdminOverviewPage() {
   return (
     <div className="space-y-5">
       <PageIntro title="Operations overview" description="See what’s in stock, who needs supplies, and which deliveries are under way." icon={LayoutGrid}
-        action={<Button asChild><Link to="/admin/map"><Map aria-hidden /> Open delivery map</Link></Button>} />
+        action={<Button asChild><Link to="/admin/map"><Map aria-hidden /> <Localized text="Open delivery map" /></Link></Button>} />
       {!snapshot && !failed && <p role="status">Loading the latest counts…</p>}
       {failed && <Alert role="alert" className="flex flex-wrap items-center justify-between gap-3 bg-rose-50 text-rose-900">
         <p>Could not load operations. Try refreshing the counts.</p>
-        <Button variant="outline" onClick={() => { setFailed(false); setAttempt((value) => value + 1); }}>Try again</Button>
+        <Button variant="outline" onClick={() => { setFailed(false); setAttempt((value) => value + 1); }}><Localized text="Try again" /></Button>
       </Alert>}
       <div className="grid gap-4 sm:grid-cols-3">
         {metrics.map(({ label, count, icon: Icon, color, to, action }) => (
@@ -69,6 +71,7 @@ export function AdminDeliveriesPage() { return <AdminDispatchPage mode="deliveri
 export function AdminAnalyticsPage() {
   const { isDemoSession } = useAuth();
   const [snapshot, setSnapshot] = useState<AnalyticsSnapshot>();
+  const [activeDeliveries, setActiveDeliveries] = useState<MapSnapshot['activeDeliveries']>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -83,7 +86,12 @@ export function AdminAnalyticsPage() {
     setLoading(true);
     setError('');
     try {
-      setSnapshot(await getAnalyticsSnapshot());
+      const [report, map] = await Promise.all([
+        getAnalyticsSnapshot(),
+        adminApi(false).snapshot().catch(() => undefined),
+      ]);
+      setSnapshot(report);
+      if (map) setActiveDeliveries(map.activeDeliveries);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load analytics.');
     } finally {
@@ -113,9 +121,10 @@ export function AdminAnalyticsPage() {
       {loading && <p role="status">Loading analytics…</p>}
       {error && <Alert role="alert" className="flex flex-wrap items-center justify-between gap-3">
         <p>{error}</p>
-        {!isDemoSession && <Button variant="outline" onClick={() => setAttempt((value) => value + 1)}>Try again</Button>}
+        {!isDemoSession && <Button variant="outline" onClick={() => setAttempt((value) => value + 1)}><Localized text="Try again" /></Button>}
       </Alert>}
       {snapshot && <>
+        <OperationsAlerts deliveries={activeDeliveries} outlook={snapshot.demandIntelligence} />
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {metricCards.map(({ label, value }) => <Card key={label} className="p-4">
             <p className="text-sm text-muted-foreground">{label}</p>
@@ -124,9 +133,9 @@ export function AdminAnalyticsPage() {
         </div>
         <div className="grid gap-4 lg:grid-cols-3">
           <Card className="p-5">
-            <h2 className="font-bold">Delivery performance</h2>
+            <h2 className="font-bold"><Localized text="Delivery performance" /></h2>
             <dl className="mt-3 space-y-3 text-sm">
-              <div className="flex justify-between gap-3"><dt>Completion rate</dt><dd className="font-bold">{(snapshot.completionRate * 100).toFixed(1)}%</dd></div>
+              <div className="flex justify-between gap-3"><dt><Localized text="Completion rate" /></dt><dd className="font-bold">{(snapshot.completionRate * 100).toFixed(1)}%</dd></div>
               <div className="flex justify-between gap-3"><dt>Median request to allocation</dt><dd className="font-bold">{snapshot.medianAllocationTimeMinutes === null ? '—' : `${snapshot.medianAllocationTimeMinutes} min`}</dd></div>
               <div className="flex justify-between gap-3"><dt>Median pickup to delivery</dt><dd className="font-bold">{snapshot.medianDeliveryTimeMinutes === null ? '—' : `${snapshot.medianDeliveryTimeMinutes} min`}</dd></div>
               <div className="flex justify-between gap-3"><dt>Requests tracked</dt><dd className="font-bold">{snapshot.requests.total}</dd></div>
@@ -134,7 +143,7 @@ export function AdminAnalyticsPage() {
             <p className="mt-3 text-xs text-muted-foreground">Completion is delivered units divided by units reserved.</p>
           </Card>
           <Card className="p-5 lg:col-span-2">
-            <h2 className="font-bold">Unfulfilled demand</h2>
+            <h2 className="font-bold"><Localized text="Unfulfilled demand" /></h2>
             <div className="mt-3 divide-y divide-border">
               {snapshot.unfulfilledDemand.map((line) => <div key={line.itemType} className="flex justify-between py-3 text-sm">
                 <span>{line.itemType}</span><span className="font-bold tabular-nums">{line.quantity.toLocaleString()} units</span>
@@ -144,14 +153,14 @@ export function AdminAnalyticsPage() {
         </div>
         <Card className="p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div><h2 className="font-bold">Supply outlook</h2><p className="mt-1 text-sm text-muted-foreground">Rule-based estimate from the last 30 days; incoming in-transit quantities are included.</p></div>
+            <div><h2 className="font-bold"><Localized text="Supply outlook" /></h2><p className="mt-1 text-sm text-muted-foreground">Rule-based estimate from the last 30 days; incoming in-transit quantities are included.</p></div>
             <p className="text-xs text-muted-foreground">Updated {new Date(snapshot.generatedAt).toLocaleString()}</p>
           </div>
           <div className="mt-4 overflow-x-auto">
             <table className="w-full min-w-[620px] text-left text-sm">
               <thead><tr className="border-b text-xs text-muted-foreground">
-                <th className="py-2 pr-3">Item</th><th className="py-2 pr-3">Available</th><th className="py-2 pr-3">Incoming</th>
-                <th className="py-2 pr-3">Daily use</th><th className="py-2 pr-3">Days remaining</th><th className="py-2">Band</th>
+                <th className="py-2 pr-3"><Localized text="Item" /></th><th className="py-2 pr-3"><Localized text="Available" /></th><th className="py-2 pr-3"><Localized text="Incoming" /></th>
+                <th className="py-2 pr-3"><Localized text="Daily use" /></th><th className="py-2 pr-3"><Localized text="Days remaining" /></th><th className="py-2"><Localized text="Band" /></th>
               </tr></thead>
               <tbody>{snapshot.demandIntelligence.map((row) => <tr key={row.itemType} className="border-b last:border-0">
                 <th className="py-3 pr-3 font-semibold">{row.itemType}</th>

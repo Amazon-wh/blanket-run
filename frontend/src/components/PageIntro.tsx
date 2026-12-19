@@ -1,3 +1,4 @@
+import { Localized } from '../locales/i18n';
 import { m, useReducedMotion } from 'framer-motion';
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -19,8 +20,8 @@ export function PageIntro({ title, description, icon: Icon, action }: {
       <div className="flex min-w-0 items-start gap-3 sm:gap-4">
         {Icon && <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-primary text-white sm:size-13"><Icon className="size-5" aria-hidden /></span>}
         <div>
-          <h1 className="text-2xl leading-tight font-extrabold tracking-tight sm:text-3xl">{title}</h1>
-          {description && <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-muted-foreground sm:text-base">{description}</p>}
+          <h1 className="text-2xl leading-tight font-extrabold tracking-tight sm:text-3xl"><Localized text={title} /></h1>
+          {description && <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-muted-foreground sm:text-base"><Localized text={description} /></p>}
         </div>
       </div>
       {action}

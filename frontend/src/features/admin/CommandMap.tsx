@@ -1,16 +1,18 @@
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { geohashBounds, type HeatmapBucket } from '../../services/analyticsService';
 import type { GeoPoint } from '../../types/domain';
 
 export type MapPin = { id: string; label: string; location: GeoPoint; kind: 'centre' | 'shelter' | 'volunteer' | 'delivery'; select: () => void };
 const colors = { centre: '#0369a1', shelter: '#b45309', volunteer: '#047857', delivery: '#6d28d9' };
 const coordinates = ({ latitude, longitude }: GeoPoint): L.LatLngTuple => [latitude, longitude];
 
-export function CommandMap({ pins, lines, selected }: {
+export function CommandMap({ pins, lines, selected, heatmap }: {
   pins: MapPin[];
   lines: Array<{ points: L.LatLngTuple[]; estimated: boolean; selected?: boolean }>;
   selected: string | null;
+  heatmap?: { mode: 'supply' | 'demand'; buckets: HeatmapBucket[] };
 }) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
@@ -58,6 +60,23 @@ export function CommandMap({ pins, lines, selected }: {
       fitted.current = true;
     }
   }, [pins, lines, selected]);
+
+  useEffect(() => {
+    const instance = map.current;
+    if (!instance || !heatmap) return;
+    const layer = L.layerGroup().addTo(instance);
+    const maximum = heatmap.buckets.reduce((max, bucket) => Math.max(max, bucket.quantity), 1);
+    for (const bucket of heatmap.buckets) {
+      const bounds = geohashBounds(bucket.geohash);
+      if (!bounds || bucket.quantity <= 0) continue;
+      L.rectangle(bounds, {
+        color: heatmap.mode === 'supply' ? '#047857' : '#b45309',
+        weight: 1,
+        fillOpacity: 0.15 + 0.65 * Math.sqrt(bucket.quantity / maximum),
+      }).bindTooltip(String(bucket.quantity)).addTo(layer);
+    }
+    return () => { layer.remove(); };
+  }, [heatmap]);
 
   return <div ref={container} role="region" aria-label="Logistics map" className="z-0 h-[clamp(19rem,55vh,36rem)] rounded-2xl border border-slate-200 bg-slate-100" />;
 }
