@@ -12,17 +12,17 @@ export function PageIntro({ title, description, icon: Icon, action }: {
   const reduced = useReducedMotion();
   return (
     <m.header
-      initial={reduced ? false : { opacity: 0, y: 6 }}
+      initial={reduced ? false : { opacity: 0.78, y: 5 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22 }}
-      className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-primary/10 bg-linear-to-br from-primary/10 via-primary/5 to-card p-5 sm:p-7"
+      className="flex flex-wrap items-end justify-between gap-x-5 gap-y-3 border-b border-border pb-5 sm:pb-6"
     >
-      <div className="flex min-w-0 items-start gap-3 sm:gap-4">
-        {Icon && <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-primary text-white sm:size-13"><Icon className="size-5" aria-hidden /></span>}
-        <div>
-          <h1 className="text-2xl leading-tight font-extrabold tracking-tight sm:text-3xl"><Localized text={title} /></h1>
-          {description && <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-muted-foreground sm:text-base"><Localized text={description} /></p>}
-        </div>
+      <div className="min-w-0">
+        <h1 className="flex items-center gap-3 text-[clamp(2rem,4vw,3.15rem)] leading-none font-semibold tracking-[-0.035em]">
+          {Icon && <Icon className="size-7 shrink-0 text-primary sm:size-9" strokeWidth={1.7} aria-hidden />}
+          <Localized text={title} />
+        </h1>
+        {description && <p className="mt-2 max-w-xl leading-relaxed text-muted-foreground"><Localized text={description} /></p>}
       </div>
       {action}
     </m.header>

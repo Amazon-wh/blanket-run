@@ -1,8 +1,13 @@
+import { useTranslation } from 'react-i18next';
+import { m, useReducedMotion } from 'framer-motion';
+import { Journey, SectionTitle } from '../../components/Workflow';
+import { WorkflowSticker } from '../../components/WorkflowSticker';
+import { Input } from '../../components/ui/surfaces';
 import { Localized } from '../../locales/i18n';
-import { Gift, ClipboardList } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Gift, ClipboardList, Package, Truck } from 'lucide-react';
 import { PageIntro } from '../../components/PageIntro';
 import { Button } from '../../components/ui/button';
-import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { DataModeBanner } from '../../components/DataModeBanner';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -33,7 +38,23 @@ const ALLOWED_IMAGE_TYPES = new Set([
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const MAX_PHOTOS = 5;
 
+const donationSteps = ['What you’re giving', 'How to hand it over', 'Review and send'] as const;
+
+function itemName(itemType: ItemType) {
+  return itemType === 'BLANKET' ? 'Blankets' : 'Jackets';
+}
+
 export function DonorOverviewPage() {
+  const { t } = useTranslation();
+  const reduced = useReducedMotion();
+  const [step, setStep] = useState(0);
+  const stepHeading = useRef<HTMLHeadingElement>(null);
+  const moveFocus = useRef(false);
+  const [createdId, setCreatedId] = useState<string>();
+  useEffect(() => {
+    if (moveFocus.current) stepHeading.current?.focus();
+  }, [step, createdId]);
+
   const { user, isDemoSession } = useAuth();
   const useMock = shouldUseMockData(isDemoSession);
 
@@ -42,8 +63,8 @@ export function DonorOverviewPage() {
   ]);
   const [fulfilmentMethod, setFulfilmentMethod] =
     useState<FulfilmentMethod>('DROPOFF');
-  const [latitude, setLatitude] = useState('25.5941');
-  const [longitude, setLongitude] = useState('85.1376');
+  const [latitude, setLatitude] = useState(useMock ? '25.5941' : '');
+  const [longitude, setLongitude] = useState(useMock ? '85.1376' : '');
   const [notes, setNotes] = useState('');
   const [photoKeys, setPhotoKeys] = useState<string[]>([]);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
@@ -53,7 +74,7 @@ export function DonorOverviewPage() {
   const [loadingList, setLoadingList] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
 
   const ctx = {
     useMock,
@@ -127,7 +148,7 @@ export function DonorOverviewPage() {
 
     setUploadingPhoto(true);
     setError(null);
-    setUploadStatus('Requesting presigned S3 upload URL...');
+    setUploadStatus('Getting the upload ready…');
 
     try {
       const uploadMeta = await requestDonationUploadUrl(
@@ -137,14 +158,14 @@ export function DonorOverviewPage() {
         },
         ctx,
       );
-      setUploadStatus('Uploading image...');
+      setUploadStatus('Uploading photo…');
       await uploadFileToPresignedUrl(
         uploadMeta.uploadUrl,
         file,
         uploadMeta.requiredHeaders,
       );
       setPhotoKeys((prev) => [...prev, uploadMeta.objectKey]);
-      setUploadStatus(`Uploaded: ${uploadMeta.objectKey}`);
+      setUploadStatus('Photo attached');
     } catch (err) {
       setUploadStatus(null);
       setError(
@@ -158,34 +179,31 @@ export function DonorOverviewPage() {
     }
   };
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
+  function goToStep(next: number) {
+    moveFocus.current = true;
+    setStep(next);
     setError(null);
-    setSuccessMessage(null);
+  }
 
-    if (items.length === 0 || items.some((i) => i.quantity <= 0)) {
-      setError('Each donated item must have a positive quantity.');
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (step < 2) {
+      goToStep(step + 1);
       return;
     }
-
+    if (submitting || uploadingPhoto) return;
+    setError(null);
     let pickupLocation;
     if (fulfilmentMethod === 'PICKUP') {
       const lat = Number(latitude);
       const lng = Number(longitude);
-      if (
-        !Number.isFinite(lat) ||
-        lat < -90 ||
-        lat > 90 ||
-        !Number.isFinite(lng) ||
-        lng < -180 ||
-        lng > 180
-      ) {
-        setError('Enter valid pickup latitude (-90..90) and longitude (-180..180).');
+      if (!latitude.trim() || !longitude.trim() || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+        goToStep(1);
+        setError('Enter valid pickup coordinates.');
         return;
       }
       pickupLocation = { latitude: lat, longitude: lng };
     }
-
     setSubmitting(true);
     try {
       const created = await createDonation(
@@ -198,9 +216,8 @@ export function DonorOverviewPage() {
         },
         ctx,
       );
-      setSuccessMessage(
-        `Donation ${created.donationId} created (${created.status}).`,
-      );
+      moveFocus.current = true;
+      setCreatedId(created.donationId);
       setNotes('');
       setPhotoKeys([]);
       setUploadStatus(null);
@@ -217,275 +234,133 @@ export function DonorOverviewPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <DataModeBanner
-        useMock={useMock}
-        onResetMock={() => {
-          mockStore.reset();
-          void loadDonations();
-        }}
-      />
-
-      <PageIntro title="Give blankets or jackets" description="Tell us what you can give and how you want to hand it over." icon={Gift} action={
-        <Button asChild variant="outline"><Link
-          to="/donor/donations"
-        >
-          <Localized text="My donations" />
-        </Link></Button>
-      } />
-
-      <div className="grid gap-6 lg:grid-cols-5">
-        <form
-          onSubmit={handleSubmit}
-          className="lg:col-span-3 rounded-2xl border border-border bg-card p-6 shadow-sm space-y-5"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-lg font-bold text-foreground">
-              What are you giving?
-            </h2>
-            <Button variant="outline"
-              type="button"
-              onClick={addItemRow}
-              className="rounded-md border border-input px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted/50"
-            >
-              + Add Item
-            </Button>
-          </div>
-
-          <div className="space-y-3">
-            {items.map((item, idx) => (
-              <div
-                key={idx}
-                className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,0.6fr)_minmax(0,1fr)_auto] gap-3 rounded-lg border border-slate-200 bg-muted/50 p-3 items-end"
-              >
-                <div>
-                  <label htmlFor={`donation-item-type-${idx}`} className="block text-xs font-medium text-foreground">
-                    Item Type
-                  </label>
-                  <select id={`donation-item-type-${idx}`}
-                    value={item.itemType}
-                    onChange={(e) =>
-                      updateItemRow(idx, {
-                        itemType: e.target.value as ItemType,
-                      })
-                    }
-                    className="mt-1 w-full rounded-lg border border-input bg-white px-2.5 py-1.5 text-sm"
-                  >
-                    <option value="BLANKET"><Localized text="Blanket" /></option>
-                    <option value="JACKET"><Localized text="Jacket" /></option>
-                  </select>
-                </div>
-
-                <div>
-                  <label htmlFor={`donation-quantity-${idx}`} className="block text-xs font-medium text-foreground">
-                    <Localized text="Quantity" />
-                  </label>
-                  <input id={`donation-quantity-${idx}`}
-                    type="number"
-                    min={1}
-                    max={1000}
-                    value={item.quantity}
-                    onChange={(e) =>
-                      updateItemRow(idx, {
-                        quantity: Math.max(1, Number(e.target.value) || 1),
-                      })
-                    }
-                    className="mt-1 w-full rounded-lg border border-input bg-white px-2.5 py-1.5 text-sm"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor={`donation-condition-${idx}`} className="block text-xs font-medium text-foreground">
-                    <Localized text="Condition" />
-                  </label>
-                  <select id={`donation-condition-${idx}`}
-                    value={item.condition}
-                    onChange={(e) =>
-                      updateItemRow(idx, {
-                        condition: e.target.value as ItemCondition,
-                      })
-                    }
-                    className="mt-1 w-full rounded-lg border border-input bg-white px-2.5 py-1.5 text-sm"
-                  >
-                    <option value="NEW">New</option>
-                    <option value="GOOD">Good (Clean)</option>
-                    <option value="FAIR">Fair (Usable)</option>
-                  </select>
-                </div>
-
-                <div className="flex justify-end">
-                  {items.length > 1 && (
-                    <Button variant="outline"
-                      type="button"
-                      onClick={() => removeItemRow(idx)}
-                      className="text-xs font-medium text-rose-600 hover:text-rose-800 min-w-11 px-1 py-1.5"
-                      aria-label={`Remove item ${idx + 1}`}
-                    >
-                      ✕
-                    </Button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="grid gap-4 xl:grid-cols-2">
-            <div>
-              <label htmlFor="donation-method" className="block text-xs font-medium text-foreground">
-                How will you hand it over?
-              </label>
-              <select id="donation-method"
-                value={fulfilmentMethod}
-                onChange={(e) =>
-                  setFulfilmentMethod(e.target.value as FulfilmentMethod)
-                }
-                className="mt-1 w-full rounded-lg border border-input bg-white px-3 py-2 text-sm"
-              >
-                <option value="DROPOFF">Drop off at Collection Centre</option>
-                <option value="PICKUP">Request Volunteer Pickup</option>
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="donation-photo" className="block text-xs font-medium text-foreground">
-                Photos (optional)
-              </label>
-              <input id="donation-photo"
-                aria-describedby="donation-photo-help"
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                onChange={handlePhotoSelect}
-                disabled={uploadingPhoto || photoKeys.length >= MAX_PHOTOS}
-                className="mt-1 block w-full text-xs text-muted-foreground file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-foreground hover:file:bg-slate-200 disabled:opacity-60"
-              />
-              <p id="donation-photo-help" className="mt-1 text-xs text-muted-foreground">Up to 5 photos, 10 MB each. JPEG, PNG, or WebP.</p>
-              {uploadStatus && (
-                <p role="status" className="mt-1 text-xs text-muted-foreground">{uploadStatus}</p>
-              )}
-              {photoKeys.length > 0 && (
-                <p className="mt-1 text-xs text-emerald-700 font-medium">
-                  {photoKeys.length}/{MAX_PHOTOS} photo(s) attached
-                </p>
-              )}
-            </div>
-          </div>
-
-          {fulfilmentMethod === 'PICKUP' && (
-            <div className="grid gap-4 sm:grid-cols-2 rounded-lg border border-slate-200 bg-muted/50 p-3">
-              <div>
-                <label htmlFor="donation-latitude" className="block text-xs font-medium text-foreground">
-                  Pickup Latitude
-                </label>
-                <input id="donation-latitude"
-                  type="text"
-                  value={latitude}
-                  onChange={(e) => setLatitude(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-input bg-white px-3 py-1.5 text-sm font-mono"
-                />
-              </div>
-              <div>
-                <label htmlFor="donation-longitude" className="block text-xs font-medium text-foreground">
-                  Pickup Longitude
-                </label>
-                <input id="donation-longitude"
-                  type="text"
-                  value={longitude}
-                  onChange={(e) => setLongitude(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-input bg-white px-3 py-1.5 text-sm font-mono"
-                />
+    <div className="space-y-5">
+      <PageIntro title="Give blankets or jackets" description="Tell us what you can give and how you want to hand it over." icon={Gift}
+        action={<Button asChild variant="outline"><Link to="/donor/donations"><Localized text="My donations" /></Link></Button>} />
+      <div className="work-grid">
+        <div className="paper-panel bg-accent/20 p-4 sm:p-6">
+          {createdId ? (
+            <div className="space-y-4">
+              <span className="grid size-12 place-items-center rounded-full bg-mint"><Check aria-hidden /></span>
+              <h2 ref={stepHeading} tabIndex={-1} className="text-3xl font-semibold"><Localized text="Donation sent" /></h2>
+              <p className="text-muted-foreground"><Localized text="Open your donation to see what happens next." /></p>
+              <div className="flex flex-wrap gap-2">
+                <Button asChild><Link to={`/donor/donations/${createdId}`}><Localized text="View donation" /> <ArrowRight aria-hidden /></Link></Button>
+                <Button type="button" variant="outline" onClick={() => {
+                  setItems([{ itemType: 'BLANKET', quantity: 1, condition: 'GOOD' }]);
+                  setCreatedId(undefined);
+                  goToStep(0);
+                }}><Localized text="Give again" /></Button>
               </div>
             </div>
-          )}
-
-          <div>
-            <label htmlFor="donation-notes" className="block text-xs font-medium text-foreground">
-              Notes for Collection Centre
-            </label>
-            <textarea id="donation-notes"
-              rows={2}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="e.g., Packed in 2 labelled bags, clean fleece blankets"
-              className="mt-1 w-full rounded-lg border border-input px-3 py-2 text-sm"
-            />
-          </div>
-
-          {error && (
-            <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
-              {error}
-            </div>
-          )}
-
-          {successMessage && (
-            <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
-              {successMessage}
-            </div>
-          )}
-
-          <Button
-            type="submit"
-            disabled={submitting || uploadingPhoto}
-            className="w-full sm:w-auto rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary/90 disabled:opacity-60"
-          >
-            {submitting ? 'Submitting...' : 'Send donation'}
-          </Button>
-        </form>
-
-        <section className="lg:col-span-2 rounded-2xl border border-border bg-card p-5 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-lg font-bold text-foreground">
-              Recent donations
-            </h2>
-            <span className="text-xs text-muted-foreground">
-              {recentDonations.length} total
-            </span>
-          </div>
-
-          {loadingList ? (
-            <p className="mt-4 text-sm text-muted-foreground">Loading donations...</p>
-          ) : recentDonations.length === 0 ? (
-            <p className="mt-4 text-sm text-muted-foreground">
-              No donations yet. Submit your first batch on the left.
-            </p>
           ) : (
-            <ul className="mt-4 space-y-3">
-              {recentDonations.slice(0, 5).map((donation) => (
-                <li
-                  key={donation.donationId}
-                  className="rounded-lg border border-slate-200 p-3 hover:border-input"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2 gap-2">
-                    <Link
-                      to={`/donor/donations/${donation.donationId}`}
-                      className="text-xs font-mono font-semibold text-foreground hover:underline"
-                    >
-                      {donation.donationId}
-                    </Link>
-                    <StatusBadge value={donation.status} />
+            <form onSubmit={(event) => void handleSubmit(event)}>
+              <Journey steps={donationSteps} current={step} />
+              <m.div key={step} initial={reduced ? false : { opacity: 0.8, y: 5 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }} className="space-y-4 py-5">
+                <h2 ref={stepHeading} tabIndex={-1} className="text-2xl font-semibold">{t(donationSteps[step])}</h2>
+                {step === 0 && <>
+                  <div className="space-y-3">
+                    {items.map((item, idx) => (
+                      <div key={idx} className="grid gap-3 rounded-2xl bg-muted/60 p-3 sm:grid-cols-[1.15fr_0.75fr_1fr_auto] sm:items-end">
+                        <label className="grid gap-1 text-sm font-bold">{t('Item')}
+                          <select className="w-full rounded-xl border bg-card px-2" value={item.itemType} onChange={(event) => updateItemRow(idx, { itemType: event.target.value as ItemType })}>
+                            <option value="BLANKET">{t('Blankets')}</option><option value="JACKET">{t('Jackets')}</option>
+                          </select>
+                        </label>
+                        <label className="grid gap-1 text-sm font-bold">{t('Quantity')}
+                          <Input type="number" min={1} max={1000} value={item.quantity || ''} required onChange={(event) => updateItemRow(idx, { quantity: Number(event.target.value) })} />
+                        </label>
+                        <label className="grid gap-1 text-sm font-bold">{t('Condition')}
+                          <select className="w-full rounded-xl border bg-card px-2" value={item.condition} onChange={(event) => updateItemRow(idx, { condition: event.target.value as ItemCondition })}>
+                            <option value="NEW">{t('New')}</option><option value="GOOD">{t('Good')}</option><option value="FAIR">{t('Usable')}</option>
+                          </select>
+                        </label>
+                        {items.length > 1 && <Button type="button" variant="ghost" aria-label={t('Remove item number', { number: idx + 1 })} onClick={() => removeItemRow(idx)}>{t('Remove')}</Button>}
+                      </div>
+                    ))}
                   </div>
-                  <p className="mt-1.5 text-xs text-foreground">
-                    {donation.items
-                      .map(
-                        (i) =>
-                          `${i.quantity}× ${i.itemType.toLowerCase()} (${i.condition.toLowerCase()})`,
-                      )
-                      .join(', ')}
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {donation.fulfilmentMethod === 'PICKUP' ? 'Volunteer pickup' : 'Drop-off'} ·{' '}
-                    {new Date(donation.createdAt).toLocaleString()}
-                  </p>
-                </li>
-              ))}
-            </ul>
+                  <Button type="button" variant="outline" onClick={addItemRow}>{t('Add another item')}</Button>
+                </>}
+                {step === 1 && <>
+                  <fieldset className="grid gap-3 sm:grid-cols-2">
+                    <legend className="sr-only">{t('How to hand it over')}</legend>
+                    {([{ value: 'DROPOFF', icon: Package, label: 'Drop off at a centre' }, { value: 'PICKUP', icon: Truck, label: 'Ask for pickup' }] as const).map(({ value, icon: Icon, label }) => (
+                      <label key={value} className="flex min-h-16 cursor-pointer items-center gap-3 rounded-2xl border border-border p-3 font-bold has-checked:border-primary has-checked:bg-mint">
+                        <input type="radio" name="handover" checked={fulfilmentMethod === value} onChange={() => setFulfilmentMethod(value)} />
+                        <Icon className="size-5" aria-hidden /> {t(label)}
+                      </label>
+                    ))}
+                  </fieldset>
+                  {fulfilmentMethod === 'PICKUP' && <fieldset className="grid gap-3 rounded-2xl bg-sky p-4 sm:grid-cols-2">
+                    <legend className="sr-only">{t('Pickup location')}</legend>
+                    <p className="text-sm sm:col-span-2">{t('Enter the coordinates where a volunteer can collect your donation.')}</p>
+                    <label className="grid gap-1 text-sm font-bold">{t('Latitude')}<Input required type="number" step="any" min={-90} max={90} value={latitude} onChange={(event) => setLatitude(event.target.value)} /></label>
+                    <label className="grid gap-1 text-sm font-bold">{t('Longitude')}<Input required type="number" step="any" min={-180} max={180} value={longitude} onChange={(event) => setLongitude(event.target.value)} /></label>
+                  </fieldset>}
+                </>}
+                {step === 2 && <>
+                  <div className="space-y-2 rounded-2xl bg-mint/65 p-4">
+                    <p className="font-bold">{items.map((item) => `${item.quantity} × ${t(itemName(item.itemType))}`).join(' · ')}</p>
+                    <p>{t(fulfilmentMethod === 'PICKUP' ? 'Volunteer pickup' : 'Drop off at a centre')}{fulfilmentMethod === 'PICKUP' ? ` · ${latitude}, ${longitude}` : ''}</p>
+                  </div>
+                  <label className="grid gap-1 text-sm font-bold">{t('Photos (optional)')}
+                    <Input type="file" aria-describedby="photo-help" accept="image/jpeg,image/png,image/webp" onChange={handlePhotoSelect} disabled={submitting || uploadingPhoto || photoKeys.length >= MAX_PHOTOS} />
+                  </label>
+                  <p id="photo-help" className="text-sm text-muted-foreground">{t('Up to 5 photos, 10 MB each. JPEG, PNG, or WebP.')}</p>
+                  {uploadStatus && <p role="status" className="text-sm">{t(uploadStatus)} · {photoKeys.length}/{MAX_PHOTOS}</p>}
+                  <label className="grid gap-1 text-sm font-bold">{t('Notes for the centre (optional)')}
+                    <textarea rows={3} className="w-full rounded-xl border bg-card px-3 py-2" value={notes} onChange={(event) => setNotes(event.target.value)} />
+                  </label>
+                </>}
+                {error && <p role="alert" className="rounded-xl bg-clay p-3 text-sm">{t(error)}</p>}
+              </m.div>
+              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
+                {step > 0 && <Button type="button" variant="ghost" disabled={submitting || uploadingPhoto} onClick={() => goToStep(step - 1)}><ArrowLeft aria-hidden /> {t('Back')}</Button>}
+                <Button type="submit" disabled={submitting || uploadingPhoto}>{t(step < 2 ? 'Continue' : submitting ? 'Sending donation…' : 'Send donation')} <ArrowRight aria-hidden /></Button>
+              </div>
+            </form>
           )}
-        </section>
+        </div>
+        <aside className="work-rail">
+          {!createdId && (
+            <WorkflowSticker variant="packing" title="Your packing label" icon={Package}>
+              <dl className="divide-y divide-foreground/15 border-t border-dashed border-foreground/30 text-sm">
+                {(['BLANKET', 'JACKET'] as const).map((type) => (
+                  <div key={type} className="flex justify-between gap-3 py-2">
+                    <dt>{t(itemName(type))}</dt>
+                    <dd className="font-extrabold tabular-nums">{items.reduce((total, item) => total + (item.itemType === type ? item.quantity : 0), 0)}</dd>
+                  </div>
+                ))}
+                <div className="flex justify-between gap-3 py-2">
+                  <dt>{t('Handover')}</dt>
+                  <dd className="text-end font-bold">{t(fulfilmentMethod === 'PICKUP' ? 'Volunteer pickup' : 'Drop-off')}</dd>
+                </div>
+                <div className="flex justify-between gap-3 py-2">
+                  <dt>{t('Photos attached')}</dt>
+                  <dd className="font-extrabold tabular-nums">{photoKeys.length}</dd>
+                </div>
+              </dl>
+            </WorkflowSticker>
+          )}
+          <section className="paper-panel p-4">
+            <SectionTitle title="Recent donations" description="Open a donation to check its pickup or drop-off instructions." />
+            {loadingList ? <p role="status" className="mt-3 text-sm">{t('Loading donations…')}</p> :
+              recentDonations.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">{t('Your donations will appear here.')}</p> :
+              <ul className="mt-2 divide-y divide-border">{recentDonations.slice(0, 3).map((entry) => (
+                <li key={entry.donationId}><Link className="action-row" to={`/donor/donations/${entry.donationId}`}>
+                  <span className="font-bold">{entry.items.map((item) => `${item.quantity} × ${t(itemName(item.itemType))}`).join(' · ')}</span><StatusBadge value={entry.status} />
+                </Link></li>
+              ))}</ul>}
+          </section>
+          <DataModeBanner useMock={useMock} onResetMock={() => { mockStore.reset(); void loadDonations(); }} />
+        </aside>
       </div>
     </div>
   );
 }
 
 export function DonorDonationsPage() {
+  const { t } = useTranslation();
   const { user, isDemoSession } = useAuth();
   const useMock = shouldUseMockData(isDemoSession);
   const [donations, setDonations] = useState<Donation[]>([]);
@@ -514,7 +389,7 @@ export function DonorDonationsPage() {
     <div className="space-y-5">
       <DataModeBanner useMock={useMock} />
 
-      <PageIntro title="My donations" description="See where your donations are and what happens next." icon={ClipboardList} action={
+      <PageIntro title="My donations" description="Open a donation to check its handover instructions and see when the centre has checked your items." icon={ClipboardList} action={
         <Button asChild variant="outline"><Link
           to="/donor"
         >
@@ -528,7 +403,7 @@ export function DonorDonationsPage() {
         </div>
       )}
 
-      <section aria-label="Donation history" className="rounded-2xl border border-border bg-card shadow-sm">
+      <section aria-label={t('Donation history')} className="paper-panel overflow-hidden">
         {loading ? (
           <p className="p-6 text-sm text-muted-foreground">Loading donations...</p>
         ) : donations.length === 0 ? (
@@ -542,9 +417,9 @@ export function DonorDonationsPage() {
                 <Link to={`/donor/donations/${donation.donationId}`}
                   className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 transition-colors hover:bg-muted focus-visible:outline-offset-[-3px] sm:px-5">
                   <div className="min-w-0">
-                    <p className="font-bold">{donation.items.map((item) => `${item.quantity} × ${item.itemType.toLowerCase()}`).join(', ')}</p>
+                    <p className="font-bold">{donation.items.map((item) => `${item.quantity} × ${t(itemName(item.itemType))}`).join(', ')}</p>
                     <p className="mt-1 text-sm text-muted-foreground">
-                      {donation.fulfilmentMethod === 'PICKUP' ? 'Volunteer pickup' : 'Drop-off'} · {new Date(donation.updatedAt).toLocaleDateString()}
+                      {t(donation.fulfilmentMethod === 'PICKUP' ? 'Volunteer pickup' : 'Drop-off')} · {new Date(donation.updatedAt).toLocaleDateString()}
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">{donation.donationId}</p>
                   </div>
@@ -560,6 +435,7 @@ export function DonorDonationsPage() {
 }
 
 export function DonorDonationDetailPage() {
+  const { t } = useTranslation();
   const { id } = useParams();
   const { user, isDemoSession } = useAuth();
   const useMock = shouldUseMockData(isDemoSession);
@@ -601,7 +477,7 @@ export function DonorDonationDetailPage() {
       </div>
 
       {loading ? (
-        <div className="rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground">
+        <div className="paper-panel p-6 text-sm text-muted-foreground">
           Loading donation {id}...
         </div>
       ) : error || !donation ? (
@@ -611,8 +487,13 @@ export function DonorDonationDetailPage() {
       ) : (
         <>
           <PageIntro title="Donation details" description="Check the latest update and see what you gave." icon={Gift} />
-          <div className="grid gap-6 md:grid-cols-2">
-          <section className="rounded-2xl border border-border bg-card p-6 shadow-sm space-y-4">
+          <div className="work-grid">
+          <div className="space-y-4">
+          <section className="sticker-surface bg-mint p-5">
+            <SectionTitle title="What happens next?" action={<StatusBadge value={donation.status} />} />
+            <p className="mt-2">{t(nextDonationStep(donation))}</p>
+          </section>
+          <section className="paper-panel space-y-4 p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-mono text-sm">{donation.donationId}</h2>
               <StatusBadge value={donation.status} />
@@ -622,7 +503,7 @@ export function DonorDonationDetailPage() {
               <div>
                 <dt className="text-muted-foreground">Handover</dt>
                 <dd className="font-medium text-foreground">
-                  {donation.fulfilmentMethod === 'PICKUP' ? 'Volunteer pickup' : 'Drop-off'}
+                  {t(donation.fulfilmentMethod === 'PICKUP' ? 'Volunteer pickup' : 'Drop-off')}
                 </dd>
               </div>
               <div>
@@ -691,11 +572,9 @@ export function DonorDonationDetailPage() {
               </p>
             )}
           </section>
-
-          <section className="rounded-2xl border border-border bg-card p-6 shadow-sm">
-            <h2 className="text-lg font-bold text-foreground">
-              Donation timeline
-            </h2>
+          </div>
+          <section className="paper-panel p-5 work-rail">
+            <SectionTitle title="Donation timeline" />
             {!donation.events || donation.events.length === 0 ? (
               <p className="mt-3 text-sm text-muted-foreground">
                 No updates yet.
@@ -723,4 +602,22 @@ export function DonorDonationDetailPage() {
       )}
     </div>
   );
+}
+
+function nextDonationStep(donation: Donation): string {
+  switch (donation.status) {
+    case 'CREATED':
+      return donation.fulfilmentMethod === 'PICKUP' ? 'Wait for a pickup update.' : 'Take your donation to the collection centre once it is confirmed.';
+    case 'PICKUP_SCHEDULED':
+      return 'Have the supplies ready for the volunteer to collect.';
+    case 'COLLECTED':
+    case 'DROPPED_OFF':
+      return 'The collection centre will check your supplies.';
+    case 'VERIFIED':
+      return 'The centre will add the accepted supplies to stock.';
+    case 'ADDED_TO_INVENTORY':
+      return 'Your supplies are ready to be sent to a shelter.';
+    case 'REJECTED':
+      return 'Check the timeline for any notes from the centre.';
+  }
 }

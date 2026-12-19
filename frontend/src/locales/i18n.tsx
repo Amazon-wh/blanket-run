@@ -36,7 +36,7 @@ export function LanguageSelector() {
   const { t } = useTranslation();
   return <label className="inline-flex items-center gap-2 text-sm">
     {t('Language')}
-    <select className="rounded-md border bg-white p-1" value={i18n.language}
+    <select className="min-h-11 rounded-xl border border-input bg-card px-2 text-foreground" value={i18n.language}
       onChange={(event) => void i18n.changeLanguage(event.target.value)}>
       <option value="en">English</option>
       <option value="hi">हिन्दी</option>

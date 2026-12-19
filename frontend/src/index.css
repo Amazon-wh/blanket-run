@@ -2,19 +2,21 @@
 
 :root {
   color-scheme: light;
-  --background: #f8f9fd;
-  --foreground: #192442;
-  --card: #ffffff;
-  --primary: #354bdb;
-  --primary-foreground: #ffffff;
-  --muted: #edf0ff;
-  --muted-foreground: #4d5974;
-  --accent: #ffe48d;
-  --mint: #d4f7e7;
-  --border: #dfe4f0;
-  --input: #aab5ce;
-  --ring: #354bdb;
-  --destructive: #b42345;
+  --background: #f7f3e9;
+  --foreground: #24342d;
+  --card: #fffcf5;
+  --primary: #215647;
+  --primary-foreground: #fffdf6;
+  --muted: #ede9df;
+  --muted-foreground: #505c53;
+  --accent: #f5cf72;
+  --mint: #d8e8ce;
+  --sky: #d6eaf0;
+  --clay: #f2d4c8;
+  --border: #ded8ca;
+  --input: #8d998e;
+  --ring: #285e50;
+  --destructive: #a2382f;
 }
 
 @theme inline {
@@ -28,69 +30,77 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-mint: var(--mint);
+  --color-sky: var(--sky);
+  --color-clay: var(--clay);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-destructive: var(--destructive);
-  --font-sans: "Avenir Next", Inter, ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Nunito Sans Variable", "Noto Sans Devanagari Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Outfit Variable", "Noto Sans Devanagari Variable", ui-sans-serif, system-ui, sans-serif;
 }
 
 @layer base {
-  body {
-    @apply bg-background font-sans text-foreground antialiased;
-  }
-
+  body { @apply bg-background font-sans text-foreground antialiased; }
+  h1, h2, h3 { @apply font-display; }
   :where(a, button, input, select, textarea, summary):focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 3px;
   }
-
-  :where(button, summary, select) {
-    cursor: pointer;
-  }
-
-  button:disabled {
-    cursor: default;
-  }
+  :where(button, summary, select) { cursor: pointer; }
+  button:disabled { cursor: default; }
 }
 
 @layer components {
-  .workspace-content {
-    @apply min-w-0 wrap-anywhere;
-  }
-
+  .workspace-content { @apply min-w-0 wrap-anywhere; }
   .workspace-content :where(input:not([type="checkbox"], [type="radio"]), select, textarea):not([data-slot]) {
-    @apply min-h-11 max-w-full rounded-xl border-input text-base;
+    @apply min-h-11 min-w-0 max-w-full rounded-xl border-input text-base;
   }
-
-  .workspace-content :where(button, a:has(> svg)):not([data-slot], .leaflet-container *) {
-    @apply min-h-11;
-  }
-
-  .workspace-content :where(input[type="checkbox"], input[type="radio"]) {
-    @apply size-4 accent-primary;
-  }
-
-  .workspace-content :where(h2, h3) {
-    @apply tracking-tight;
-  }
-
-  .workspace-content :where(img, video) {
-    @apply max-w-full;
-  }
+  .workspace-content :where(button, a:has(> svg)):not([data-slot], .leaflet-container *) { @apply min-h-11; }
+  .workspace-content :where(input[type="checkbox"], input[type="radio"]) { @apply size-4 accent-primary; }
+  .workspace-content :where(img, video) { @apply max-w-full; }
+  .paper-panel { @apply rounded-[1.4rem] border border-border bg-card shadow-[0_2px_0_#24342d08]; }
+  .work-grid { @apply grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,0.47fr)]; }
+  .work-rail { @apply min-w-0 space-y-4 xl:sticky xl:top-5; }
+  .action-row { @apply flex min-h-14 flex-wrap items-center justify-between gap-3 rounded-xl px-3 py-2 hover:bg-muted; }
+  .relief-visual[data-art="give"] { background: #f4d48c; }
+  .relief-visual[data-art="pack"] { background: #d4e5cd; }
+  .relief-visual[data-art="deliver"] { background: #d3e7ef; }
 }
 
-@keyframes fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
+/* Apply sticker edges to workspace panels and explicitly styled workflow surfaces. */
+.sticker-surface,
+.workspace-content :is(.paper-panel, [data-slot="card"]) {
+  border: 3px solid var(--card);
+  border-radius: .85rem 1.55rem 1.55rem;
+  box-shadow: 2px 4px 0 #24342d1a;
 }
 
-@keyframes sheet-in {
-  from { transform: translateX(-100%); }
-  to { transform: translateX(0); }
+.hero-snow { container-type: size; }
+
+.hero-snowflake {
+  position: absolute;
+  top: 0;
+  width: var(--flake-size);
+  height: var(--flake-size);
+  color: #597f90;
+  animation: hero-snowfall var(--fall-duration) linear var(--fall-delay) infinite;
+  animation-play-state: paused;
 }
+
+.hero-snow[data-playing="true"] .hero-snowflake { animation-play-state: running; }
+
+@keyframes hero-snowfall {
+  0% { opacity: 0; transform: translate3d(0, -26px, 0) rotate(-25deg); }
+  13%, 85% { opacity: 0.68; }
+  100% { opacity: 0; transform: translate3d(var(--fall-drift), 100cqh, 0) rotate(105deg); }
+}
+
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sheet-in { from { transform: translateX(-100%); } to { transform: translateX(0); } }
 
 @media (prefers-reduced-motion: reduce) {
+  .hero-snow { display: none; }
   *, *::before, *::after {
     scroll-behavior: auto !important;
     animation-duration: 0.01ms !important;

@@ -1,16 +1,20 @@
 import * as RadixDialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { useRef, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { cn } from './cn';
 import { Button } from './button';
 
-export function Dialog({ open, onClose, title, description, busy, children }: {
+export function Dialog({ open, onClose, title, description, busy, placement = 'center', children }: {
   open: boolean;
   onClose: () => void;
   title: string;
   description: string;
   busy?: boolean;
+  placement?: 'center' | 'bottom';
   children: ReactNode;
 }) {
+  const { t } = useTranslation();
   const returnFocus = useRef<HTMLElement | null>(null);
 
   return (
@@ -24,11 +28,13 @@ export function Dialog({ open, onClose, title, description, busy, children }: {
             const trigger = returnFocus.current;
             (trigger?.isConnected ? trigger : document.getElementById('workspace-main'))?.focus({ preventScroll: true });
           }}
-          className="fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-1/2 overflow-y-auto rounded-2xl border border-border bg-card p-5 shadow-xl sm:p-6 motion-safe:data-[state=open]:animate-[fade-in_180ms_ease-out]"
+          className={cn('fixed z-50 overflow-y-auto border border-border bg-card p-5 shadow-xl sm:p-6 motion-safe:data-[state=open]:animate-[fade-in_180ms_ease-out]',
+            placement === 'bottom' ? 'inset-x-0 bottom-0 max-h-[82dvh] rounded-t-3xl pb-[max(1.25rem,env(safe-area-inset-bottom))]' :
+              'left-1/2 top-1/2 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-1/2 rounded-2xl')}
         >
           <div className="flex items-start justify-between gap-2">
             <RadixDialog.Title className="pt-2 text-xl font-extrabold tracking-tight">{title}</RadixDialog.Title>
-            <RadixDialog.Close asChild><Button type="button" variant="ghost" aria-label="Close dialog" className="px-3" disabled={busy}><X /></Button></RadixDialog.Close>
+            <RadixDialog.Close asChild><Button type="button" variant="ghost" aria-label={t('Close dialog')} className="px-3" disabled={busy}><X /></Button></RadixDialog.Close>
           </div>
           <RadixDialog.Description className="mb-4 mt-1 text-sm text-muted-foreground">{description}</RadixDialog.Description>
           {children}
