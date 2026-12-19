@@ -4,6 +4,7 @@ import { LazyMotion, MotionConfig } from 'framer-motion';
 import { HomePage } from './features/home/HomePage';
 import { AppShell } from './components/AppShell';
 import { AuthProvider } from './context/AuthContext';
+import { RealtimeProvider } from './services/realtimeClient';
 const AdminAnalyticsPage = lazy(() => import('./features/admin/AdminPages').then((pages) => ({ default: pages.AdminAnalyticsPage })));
 const AdminDeliveriesPage = lazy(() => import('./features/admin/AdminPages').then((pages) => ({ default: pages.AdminDeliveriesPage })));
 const AdminInventoryPage = lazy(() => import('./features/admin/AdminPages').then((pages) => ({ default: pages.AdminInventoryPage })));
@@ -31,6 +32,7 @@ export function App() {
     <MotionConfig reducedMotion="user">
       <LazyMotion features={loadMotion} strict>
         <AuthProvider>
+          <RealtimeProvider>
           <BrowserRouter>
             <Suspense fallback={<p role="status" className="p-6 text-muted-foreground">Loading page…</p>}>
               <Routes>
@@ -81,6 +83,7 @@ export function App() {
               </Routes>
             </Suspense>
           </BrowserRouter>
+          </RealtimeProvider>
         </AuthProvider>
       </LazyMotion>
     </MotionConfig>
