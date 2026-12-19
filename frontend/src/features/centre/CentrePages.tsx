@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { SectionTitle, StatStrip } from '../../components/Workflow';
-import { ReliefPoster, ScenePreview } from '../../components/relief/ReliefVisual';
+import { WorkflowSticker } from '../../components/WorkflowSticker';
 import { Localized } from '../../locales/i18n';
 import { Dialog } from '../../components/ui/dialog';
 import { PackageCheck, Boxes, QrCode, ArrowRight } from 'lucide-react';
@@ -208,7 +208,7 @@ export function CentreOverviewPage() {
 
       <div className="work-grid">
         <section className="paper-panel p-4 sm:p-5" aria-label={t('Donations to check')}>
-          <SectionTitle title="Donations to check" action={<span className="rounded-full bg-accent px-3 py-1 font-bold tabular-nums">{pendingDonations.length}</span>} />
+          <SectionTitle title="Donations to check" />
           <div className="mt-4">
             {!useMock && (
               <form className="mb-3 flex flex-wrap items-end gap-2 rounded-xl bg-muted p-3" onSubmit={async (event) => {
@@ -249,7 +249,12 @@ export function CentreOverviewPage() {
           </ul>}
         </section>
         <aside className="work-rail">
-          <div className="overflow-hidden rounded-3xl bg-mint"><ReliefPoster stage="pack" decorative className="aspect-[1.8]" /></div>
+          <WorkflowSticker variant="inspection" title="Inspection queue" icon={PackageCheck}>
+            <dl className="flex items-center justify-between gap-3 rounded-xl border border-primary/25 bg-card/60 px-3 py-2">
+              <dt className="text-sm font-bold">{t('Awaiting a check')}</dt>
+              <dd className="font-display text-3xl font-semibold tabular-nums">{loading ? '—' : pendingDonations.length}</dd>
+            </dl>
+          </WorkflowSticker>
           <section className="paper-panel p-4">
             <SectionTitle title="Ready to send" icon={Boxes} />
             <dl className="mt-3 divide-y divide-border">
@@ -790,16 +795,21 @@ export function CentreBundlesPage() {
         )}
       </form>
       <aside className="work-rail">
-        {freshBundle && <section className="paper-panel p-4">
-          <SectionTitle title="Bundle ready to scan" />
-          <div className="my-3"><QrCodeDisplay tokenId={freshBundle.qrTokenId} size={136} /></div>
-          <p className="text-sm font-bold">{freshBundle.quantity} × {t(freshBundle.itemType)} · {freshBundle.bundleId}</p>
-        </section>}
+        <WorkflowSticker variant="scan" title={freshBundle ? 'Bundle ready to scan' : 'Bundle QR label'} icon={QrCode}>
+          {freshBundle && (
+            <>
+              <QrCodeDisplay tokenId={freshBundle.qrTokenId} size={136} />
+              <p className="text-sm font-bold">{freshBundle.quantity} × {t(freshBundle.itemType)} · {freshBundle.bundleId}</p>
+            </>
+          )}
+          <p className="border-t border-dashed border-primary/35 pt-3 text-sm">
+            {t('Place the QR label on the outside of the bundle for the volunteer to scan at pickup.')}
+          </p>
+        </WorkflowSticker>
         <section className="rounded-2xl bg-mint p-4">
           <SectionTitle title="Ready to send" icon={Boxes} />
           {inventory.map((row) => <p key={row.itemType} className="mt-2 flex justify-between gap-3 text-sm font-bold"><span>{t(row.itemType)}</span><span>{row.available}</span></p>)}
         </section>
-        <ScenePreview stage="pack" label="Preview a packed bundle" />
       </aside>
       </div>
       <SectionTitle title="Packed bundles" />

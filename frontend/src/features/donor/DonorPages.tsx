@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { m, useReducedMotion } from 'framer-motion';
 import { Journey, SectionTitle } from '../../components/Workflow';
-import { ReliefPoster } from '../../components/relief/ReliefVisual';
+import { WorkflowSticker } from '../../components/WorkflowSticker';
 import { Input } from '../../components/ui/surfaces';
 import { Localized } from '../../locales/i18n';
 import { ArrowLeft, ArrowRight, Check, Gift, ClipboardList, Package, Truck } from 'lucide-react';
@@ -322,9 +322,26 @@ export function DonorOverviewPage() {
           )}
         </div>
         <aside className="work-rail">
-          <div className="overflow-hidden rounded-[1.45rem] bg-accent">
-            <ReliefPoster stage={step === 0 ? 'give' : 'pack'} decorative className="aspect-[1.6] w-full object-cover" />
-          </div>
+          {!createdId && (
+            <WorkflowSticker variant="packing" title="Your packing label" icon={Package}>
+              <dl className="divide-y divide-foreground/15 border-t border-dashed border-foreground/30 text-sm">
+                {(['BLANKET', 'JACKET'] as const).map((type) => (
+                  <div key={type} className="flex justify-between gap-3 py-2">
+                    <dt>{t(itemName(type))}</dt>
+                    <dd className="font-extrabold tabular-nums">{items.reduce((total, item) => total + (item.itemType === type ? item.quantity : 0), 0)}</dd>
+                  </div>
+                ))}
+                <div className="flex justify-between gap-3 py-2">
+                  <dt>{t('Handover')}</dt>
+                  <dd className="text-end font-bold">{t(fulfilmentMethod === 'PICKUP' ? 'Volunteer pickup' : 'Drop-off')}</dd>
+                </div>
+                <div className="flex justify-between gap-3 py-2">
+                  <dt>{t('Photos attached')}</dt>
+                  <dd className="font-extrabold tabular-nums">{photoKeys.length}</dd>
+                </div>
+              </dl>
+            </WorkflowSticker>
+          )}
           <section className="paper-panel p-4">
             <SectionTitle title="Recent donations" />
             {loadingList ? <p role="status" className="mt-3 text-sm">{t('Loading donations…')}</p> :
@@ -386,7 +403,6 @@ export function DonorDonationsPage() {
         </div>
       )}
 
-      <div className="work-grid">
       <section aria-label={t('Donation history')} className="paper-panel overflow-hidden">
         {loading ? (
           <p className="p-6 text-sm text-muted-foreground">Loading donations...</p>
@@ -414,8 +430,6 @@ export function DonorDonationsPage() {
           </ul>
         )}
       </section>
-      <aside className="work-rail overflow-hidden rounded-[1.45rem] bg-accent"><ReliefPoster stage="give" decorative /></aside>
-      </div>
     </div>
   );
 }

@@ -1,8 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import { Journey, SectionTitle } from '../../components/Workflow';
-import { ReliefPoster, ScenePreview } from '../../components/relief/ReliefVisual';
+import { WorkflowSticker } from '../../components/WorkflowSticker';
 import { Localized } from '../../locales/i18n';
-import { Truck, ClipboardList, Package, ArrowRight } from 'lucide-react';
+import { Truck, ClipboardList, Package, ArrowRight, Route, MapPin } from 'lucide-react';
 import { Card } from '../../components/ui/surfaces';
 import { PageIntro } from '../../components/PageIntro';
 import { Button } from '../../components/ui/button';
@@ -114,7 +114,6 @@ export function VolunteerOverviewPage() {
         })}>{t(profile.status === 'AVAILABLE' ? 'Go offline' : 'Go available')}</Button>} />
         <p className="mt-1 flex flex-wrap items-center gap-2 text-sm"><StatusBadge value={profile.status} /> {profile.name} · {t(profile.vehicleType)} · {t('Carrying capacity')} {profile.capacityUnits}</p>
       </div>}
-      <div className="work-grid">
       {profile?.status === 'AVAILABLE' ? (
         <section className="space-y-3">
           <SectionTitle title="Available deliveries" action={<Button variant="outline" disabled={busy} onClick={() => void run(refresh)}>{t('Refresh pickups')}</Button>} />
@@ -139,8 +138,7 @@ export function VolunteerOverviewPage() {
           })}>Load more pickups</Button>}
         </section>
       ) : <p className="paper-panel p-4 text-muted-foreground">{t('Set your availability to see deliveries you can take.')}</p>}
-      <aside className="work-rail overflow-hidden rounded-3xl bg-sky"><ReliefPoster stage="deliver" decorative /></aside>
-      </div>
+
     </div>
   );
 }
@@ -186,7 +184,7 @@ export function VolunteerTasksPage() {
           <Button asChild><Link to="/volunteer"><Localized text="Find a delivery" /></Link></Button>
         </Card>
       )}
-      {tasks.length > 0 && <div className="work-grid"><div className="space-y-2">
+      {tasks.length > 0 && <div className="space-y-2">
       {tasks.map((task) => (
         <Link key={task.deliveryId} className={`${panel} flex flex-wrap items-center justify-between gap-2 gap-3 hover:border-slate-500`}
           to={`/volunteer/tasks/${task.deliveryId}`}>
@@ -194,7 +192,7 @@ export function VolunteerTasksPage() {
           <StatusBadge value={task.status} />
         </Link>
       ))}
-      </div><aside className="work-rail overflow-hidden rounded-3xl"><ReliefPoster stage="deliver" decorative /></aside></div>}
+      </div>}
       {cursor && <Button variant="outline" disabled={loading} onClick={() => void load(cursor)}>Load more tasks</Button>}
     </div>
   );
@@ -301,11 +299,6 @@ export function VolunteerTaskDetailPage() {
           <SectionTitle title="Delivery progress" action={<StatusBadge value={task.status} />} />
           <Journey steps={deliverySteps} current={task.status === 'ASSIGNED' ? 0 : task.status === 'PICKUP_PENDING' ? 1 : task.status === 'IN_TRANSIT' ? task.pendingReceipt ? 3 : 2 : task.status === 'DELIVERED' ? 4 : -1} />
           <div className="flex flex-wrap items-center gap-2 font-bold"><Package className="size-5" aria-hidden />{task.quantity} × {t(task.itemType)}</div>
-          <ol className="grid gap-2 sm:grid-cols-2">
-            <li className="rounded-2xl bg-accent/75 p-4"><strong className="block">{t('Pick up')}</strong> {t('Collection centre')} {task.centerId}</li>
-            <li className="rounded-2xl bg-sky p-4"><strong className="block">{t('Drop off')}</strong> {t('Shelter')} {task.shelterId}</li>
-          </ol>
-          {task.bundleId && <p className="text-sm text-muted-foreground">{t('Bundle')} {task.bundleId}</p>}
           {(task.status === 'ASSIGNED' || task.status === 'PICKUP_PENDING') && (
             <>
               <p className="text-sm">{seconds ? `Pickup due in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : 'Pickup deadline passed.'}</p>
@@ -334,8 +327,19 @@ export function VolunteerTaskDetailPage() {
           <Button variant="outline" disabled={busy} onClick={() => void run(async () => {})}>{t('Refresh delivery')}</Button>
         </section>
         <aside className="work-rail">
-          <div className="overflow-hidden rounded-3xl bg-sky"><ReliefPoster stage="deliver" decorative className="aspect-[1.6]" /></div>
-          <ScenePreview stage="deliver" label="Preview the pickup and drop-off" />
+          <WorkflowSticker variant="ticket" title="Delivery route" icon={Route}>
+            <ol className="space-y-4 border-t border-dashed border-primary/35 pt-3">
+              <li className="relative flex gap-3 after:absolute after:top-8 after:bottom-[-1rem] after:left-[15px] after:border-l after:border-dashed after:border-primary/70">
+                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"><Package className="size-4" aria-hidden /></span>
+                <div className="min-w-0"><strong className="block">{t('Pick up')}</strong><span className="text-sm">{t('Collection centre')} {task.centerId}</span></div>
+              </li>
+              <li className="flex gap-3">
+                <span className="grid size-8 shrink-0 place-items-center rounded-full border border-primary bg-card text-primary"><MapPin className="size-4" aria-hidden /></span>
+                <div className="min-w-0"><strong className="block">{t('Drop off')}</strong><span className="text-sm">{t('Shelter')} {task.shelterId}</span></div>
+              </li>
+            </ol>
+            {task.bundleId && <p className="border-t border-dashed border-primary/35 pt-3 text-sm">{t('Bundle')} <strong>{task.bundleId}</strong></p>}
+          </WorkflowSticker>
         </aside>
         </div>
       )}

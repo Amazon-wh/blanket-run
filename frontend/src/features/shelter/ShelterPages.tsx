@@ -1,9 +1,9 @@
 import { useTranslation } from 'react-i18next';
 import { SectionTitle, StatStrip } from '../../components/Workflow';
-import { ReliefPoster } from '../../components/relief/ReliefVisual';
+import { WorkflowSticker } from '../../components/WorkflowSticker';
 import { Dialog } from '../../components/ui/dialog';
 import { Localized } from '../../locales/i18n';
-import { House, ClipboardList } from 'lucide-react';
+import { ArrowUpRight, House, ClipboardList, PackageCheck } from 'lucide-react';
 import { PageIntro } from '../../components/PageIntro';
 import { Button } from '../../components/ui/button';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
@@ -197,7 +197,7 @@ export function ShelterOverviewPage() {
       )}
       <div className="work-grid">
       <div className="space-y-4">
-      <div id="confirm-delivery" className="scroll-mt-4">
+      <div id="confirm-delivery" tabIndex={-1} className="scroll-mt-4">
       <ShelterReceipts key={`${selectedShelter}:${receiptRefresh}`} demo={useMock} actorId={user?.userId ?? ''}
         shelterId={selectedShelter} onConfirmed={loadRequests} />
       </div>
@@ -210,7 +210,9 @@ export function ShelterOverviewPage() {
         </section>
       </div>
       <aside className="work-rail">
-        <div className="overflow-hidden rounded-3xl bg-sky"><ReliefPoster stage="deliver" decorative className="aspect-[1.9]" /></div>
+        <WorkflowSticker variant="stamp" title="Supplies arrived?" icon={PackageCheck}>
+          <Button asChild variant="outline"><a href="#confirm-delivery">{t('Go to delivery confirmation')} <ArrowUpRight aria-hidden /></a></Button>
+        </WorkflowSticker>
         <form
           id="new-request"
           onSubmit={handleSubmit}

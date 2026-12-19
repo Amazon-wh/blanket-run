@@ -1,10 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import { SectionTitle, StatStrip } from '../../components/Workflow';
-import { ReliefPoster } from '../../components/relief/ReliefVisual';
+import { WorkflowSticker } from '../../components/WorkflowSticker';
 import { StatusBadge } from '../../components/StatusBadge';
 import { OperationsAlerts } from './OperationsAlerts';
 import { Localized } from '../../locales/i18n';
-import { BarChart3, ClipboardList, LayoutGrid, Map } from 'lucide-react';
+import { BarChart3, ClipboardList, LayoutGrid, Map, ClipboardCheck } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PageIntro } from '../../components/PageIntro';
@@ -79,13 +79,20 @@ export function AdminOverviewPage() {
           </div>
         </section>
         <aside className="work-rail">
-          <div className="overflow-hidden rounded-3xl bg-sky"><ReliefPoster stage="deliver" decorative className="aspect-[1.7]" /></div>
-          <SectionTitle title="Operations at a glance" />
-          <StatStrip values={[
-            { label: 'Items ready to send', value: available ?? '—' },
-            { label: 'Open shelter requests', value: snapshot?.requests.length ?? '—', tone: 'accent' },
-            { label: 'Active deliveries', value: snapshot?.activeDeliveries.length ?? '—', tone: 'sky' },
-          ]} />
+          <WorkflowSticker variant="clipboard" title="Operations at a glance" icon={ClipboardCheck}>
+            <dl className="divide-y divide-primary-foreground/25 rounded-xl border border-primary-foreground/25 bg-card/10 px-3">
+              {([
+                ['Items ready to send', available],
+                ['Open shelter requests', snapshot?.requests.length],
+                ['Active deliveries', snapshot?.activeDeliveries.length],
+              ] as const).map(([label, count]) => (
+                <div key={label} className="flex items-baseline justify-between gap-3 py-2">
+                  <dt className="text-sm">{t(label)}</dt>
+                  <dd className="font-display text-2xl font-semibold text-accent tabular-nums">{count ?? '—'}</dd>
+                </div>
+              ))}
+            </dl>
+          </WorkflowSticker>
         </aside>
       </div>
     </div>
@@ -140,14 +147,11 @@ export function AdminAnalyticsPage() {
     <div className="space-y-5">
       <PageIntro title="Reports" description="Track how many supplies reach shelters and how needs change over time." icon={BarChart3} />
       {loading && <p role="status">Loading analytics…</p>}
-      {isDemoSession ? <div className="work-grid">
-        <section className="paper-panel space-y-3 p-5">
-          <SectionTitle title="Sign in to see live reports" />
-          <p className="text-muted-foreground">{t('Reports use current stock, requests, and deliveries from an administrator account.')}</p>
-          <Button asChild><Link to="/login" state={{ returnTo: '/admin/analytics' }}>{t('Sign in')}</Link></Button>
-        </section>
-        <div className="overflow-hidden rounded-3xl"><ReliefPoster stage="pack" decorative className="aspect-[1.55]" /></div>
-      </div> : error && <Alert role="alert" className="flex flex-wrap items-center justify-between gap-3">
+      {isDemoSession ? <section className="paper-panel max-w-lg space-y-3 p-5">
+        <SectionTitle title="Sign in to see live reports" icon={BarChart3} />
+        <p className="text-muted-foreground">{t('Reports use current stock, requests, and deliveries from an administrator account.')}</p>
+        <Button asChild><Link to="/login" state={{ returnTo: '/admin/analytics' }}>{t('Sign in')}</Link></Button>
+      </section> : error && <Alert role="alert" className="flex flex-wrap items-center justify-between gap-3">
         <p>{error}</p>
         <Button variant="outline" onClick={() => setAttempt((value) => value + 1)}><Localized text="Try again" /></Button>
       </Alert>}

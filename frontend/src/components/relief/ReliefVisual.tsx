@@ -1,7 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
-import { Button } from '../ui/button';
 import { cn } from '../ui/cn';
 
 export type ReliefStage = 'give' | 'pack' | 'deliver';
@@ -83,18 +82,5 @@ export function ReliefVisual({ stage, className, active = true, instant = false,
           onReady={ready} onUnavailable={unavailable} onSettled={onSettled} />
       </Suspense>}
     </div>
-  );
-}
-
-export function ScenePreview({ stage, label }: { stage: ReliefStage; label: string }) {
-  const [open, setOpen] = useState(false);
-  const { t } = useTranslation();
-  return (
-    <section className="paper-panel p-4">
-      <Button type="button" variant="outline" className="w-full justify-start" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-        {t(open ? 'Close preview' : label)}
-      </Button>
-      {open && <ReliefVisual stage={stage} className="mt-3 aspect-[4/3] w-full" />}
-    </section>
   );
 }

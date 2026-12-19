@@ -1,7 +1,7 @@
 import { mapLayers } from './mapLayers';
 import { Dialog } from '../../components/ui/dialog';
 import { SectionTitle, StatStrip } from '../../components/Workflow';
-import { ReliefPoster } from '../../components/relief/ReliefVisual';
+import { WorkflowSticker } from '../../components/WorkflowSticker';
 import { Localized } from '../../locales/i18n';
 import { useTranslation } from 'react-i18next';
 import { getHeatmap } from '../../services/analyticsService';
@@ -31,6 +31,14 @@ const empty: MapSnapshot = { centres: [], shelters: [], volunteers: [], requests
 const scoreLabels: Record<string, string> = { deliveryFeasibility: 'Feasibility', urgency: 'Urgency', stockSuitability: 'Stock', volunteerSuitability: 'Capacity' };
 type Selection = { kind: MapPin['kind'] | 'request'; id: string };
 type Mode = 'map' | 'requests' | 'inventory' | 'deliveries';
+
+const inspectorHint = {
+  map: { title: 'Explore the map', icon: MapIcon, description: 'Select a marker to see details for that place or delivery.' },
+  requests: { title: 'Choose a request', icon: ClipboardList, description: 'Select a request to see what the shelter needs and review delivery options.' },
+  inventory: { title: 'Choose a collection centre', icon: Boxes, description: 'Select a centre to see available, reserved, and delivered stock.' },
+  deliveries: { title: 'Choose a delivery', icon: Truck, description: 'Select a delivery to see its current status and available actions.' },
+} as const;
+
 
 function stopPoints(points: GeoPoint[]): Array<[number, number]> {
   return points.map(({ latitude, longitude }) => [latitude, longitude]);
@@ -267,10 +275,11 @@ export function AdminDispatchPage({ mode = 'map' }: { mode?: Mode }) {
   )) : <p className="text-sm text-muted-foreground">No open requests match these filters.</p>;
 
   const details = <>
-    {!selection && <>
-      <ReliefPoster stage={mode === 'inventory' ? 'pack' : 'deliver'} decorative className="aspect-[1.55] rounded-2xl" />
-      <p className="text-sm text-muted-foreground">{t(mode === 'inventory' ? 'Choose a collection centre to see its stock.' : 'Choose a place, request, or delivery to see its details.')}</p>
-    </>}
+    {!selection && (
+      <WorkflowSticker variant="selection" title={inspectorHint[mode].title} icon={inspectorHint[mode].icon}>
+        <p className="text-sm leading-relaxed">{t(inspectorHint[mode].description)}</p>
+      </WorkflowSticker>
+    )}
     {selection && !activeRequest && !selectedCentre && !selectedDelivery && !selectedShelter && !selectedVolunteer &&
       <p role="status">{t('This record is no longer in the active list.')}</p>}
     {selection && error && <p role="alert" className="rounded-xl bg-clay p-3">{error}</p>}
