@@ -10,6 +10,7 @@ import { isOpenForAllocation } from '../shelters/request-status';
 import type { ShelterProfile, ShelterRequestRecord } from '../shelters/shelters.types';
 import type { VolunteerProfile } from '../volunteers/volunteers.types';
 import { DispatchRepository, dispatchKeys, EXPIRY_PARTITION, isDispatchConflict, type Transaction } from './dispatch.repository';
+import { emitRealtime, resourceRooms } from '../realtime/realtime.events';
 import { DEFAULT_RADIUS_KM, PICKUP_WINDOW_MS, type ClaimInput, type Delivery, type ReceiptInput, type Reservation } from './dispatch.types';
 
 export const stateConflict = (message: string) => ApiError.conflict(message, 'STATE_CONFLICT');
@@ -89,6 +90,20 @@ export class DispatchService {
           this.repo.request(request, record.itemType, record.quantity, 0, now),
           this.repo.put(key, { fingerprint, result: record }),
         ]);
+        await Promise.all([
+          emitRealtime('request.updated', resourceRooms({
+            centerId: record.centerId, shelterId: record.shelterId, volunteerId: record.volunteerId,
+          }), { requestId: record.requestId, shelterId: record.shelterId }),
+          emitRealtime('delivery.assigned', resourceRooms({
+            centerId: record.centerId, shelterId: record.shelterId, volunteerId: record.volunteerId,
+          }), {
+            deliveryId: record.deliveryId, requestId: record.requestId, centerId: record.centerId,
+            shelterId: record.shelterId, volunteerId: record.volunteerId, status: 'ASSIGNED',
+          }),
+          emitRealtime('inventory.updated', resourceRooms({ centerId: record.centerId }), {
+            centerId: record.centerId, itemType: record.itemType,
+          }),
+        ]);
         return record;
       } catch (error) {
         const winner = await this.replay<Reservation>(key, fingerprint);
@@ -163,7 +178,10 @@ export class DispatchService {
       }),
       this.repo.reservation(record),
       this.repo.delivery(delivery),
-      this.repo.put(dispatchKeys.allocation(request.requestId, id), { deliveryId: id }),
+      this.repo.put(dispatchKeys.allocation(request.requestId, id), { deliveryId: id, createdAt: now }),
+      this.repo.put(dispatchKeys.allocationHistory(request.requestId, now, id), {
+        deliveryId: id, createdAt: now,
+      }),
       this.repo.put(dispatchKeys.volunteerLock(volunteerId), { deliveryId: id }),
       this.repo.put(KeyBuilder.volunteerTask(volunteerId, id), { deliveryId: id }),
       this.repo.movement(record, 'RESERVED', record.quantity, user.userId, 'Reservation created', now),
@@ -185,6 +203,9 @@ export class DispatchService {
         this.repo.reservation(next, record, 'live', now),
         this.repo.delivery({ ...delivery, status: 'PICKUP_PENDING', updatedAt: nextTimestamp(delivery.updatedAt, now) }, delivery),
       ]);
+      await emitRealtime('delivery.status', resourceRooms({
+        centerId: record.centerId, shelterId: record.shelterId, volunteerId: record.volunteerId,
+      }), { deliveryId: record.deliveryId, status: 'PICKUP_PENDING' });
       return next;
     }, 'The reservation changed concurrently.');
   }
@@ -213,6 +234,17 @@ export class DispatchService {
           this.repo.releaseLock(record.volunteerId, record.deliveryId),
           this.repo.delete(dispatchKeys.allocation(record.requestId, record.deliveryId)),
           this.repo.movement(record, 'RETURNED', record.quantity, user?.userId ?? 'reservation-expiry', status, now),
+        ]);
+        await Promise.all([
+          emitRealtime('delivery.status', resourceRooms({
+            centerId: record.centerId, shelterId: record.shelterId, volunteerId: record.volunteerId,
+          }), { deliveryId: record.deliveryId, requestId: record.requestId, status }),
+          emitRealtime('request.updated', resourceRooms({ shelterId: record.shelterId }), {
+            requestId: record.requestId, shelterId: record.shelterId,
+          }),
+          emitRealtime('inventory.updated', resourceRooms({ centerId: record.centerId }), {
+            centerId: record.centerId, itemType: record.itemType,
+          }),
         ]);
         return next;
       } catch (error) {
@@ -248,6 +280,14 @@ export class DispatchService {
         this.repo.stock(record, 'reserved', 'pickedUp', now, record.quantity),
         this.repo.bundleStatus(record.bundleId, 'RESERVED', 'PICKED_UP', record, now),
         this.repo.movement(record, 'PICKED_UP', record.quantity, user.userId, 'QR pickup verified', now),
+      ]);
+      await Promise.all([
+        emitRealtime('delivery.status', resourceRooms({
+          centerId: record.centerId, shelterId: record.shelterId, volunteerId: record.volunteerId,
+        }), { deliveryId: record.deliveryId, status: 'IN_TRANSIT' }),
+        emitRealtime('inventory.updated', resourceRooms({ centerId: record.centerId }), {
+          centerId: record.centerId, itemType: record.itemType,
+        }),
       ]);
       return next;
     }, 'The pickup changed concurrently. Refresh the task.');
@@ -329,6 +369,23 @@ export class DispatchService {
     }
 
     await this.repo.transact([...writes, this.repo.delivery(next, delivery), this.repo.put(key, { fingerprint, result: next })]);
+    const events = [emitRealtime('delivery.status', resourceRooms({
+      centerId: delivery.centerId, shelterId: delivery.shelterId, volunteerId: delivery.volunteerId,
+    }), {
+      deliveryId: delivery.deliveryId, requestId: delivery.requestId, status: next.status,
+      receiptPending: Boolean(next.pendingReceipt),
+    })];
+    if (!reporting) {
+      events.push(
+        emitRealtime('request.updated', resourceRooms({ shelterId: delivery.shelterId }), {
+          requestId: delivery.requestId, shelterId: delivery.shelterId,
+        }),
+        emitRealtime('inventory.updated', resourceRooms({ centerId: delivery.centerId }), {
+          centerId: delivery.centerId, itemType: delivery.itemType,
+        }),
+      );
+    }
+    await Promise.all(events);
     return next;
   }
 

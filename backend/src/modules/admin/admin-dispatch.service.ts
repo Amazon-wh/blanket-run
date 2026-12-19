@@ -11,6 +11,7 @@ import { isOpenForAllocation, statusFromRequestTotals } from '../shelters/reques
 import { SheltersService } from '../shelters/shelters.service';
 import type { CancelRequestInput, ShelterProfile, UpdateRequestInput } from '../shelters/shelters.types';
 import type { VolunteerProfile } from '../volunteers/volunteers.types';
+import { emitRealtime, resourceRooms } from '../realtime/realtime.events';
 
 type Assignment = Omit<ClaimInput, 'volunteerId'> & { volunteerId: string };
 type Redirect = { deliveryId: string; reason: string; volunteerId?: string; requestId?: string };
@@ -56,6 +57,22 @@ export class AdminDispatchService {
       await this.repo.transact([
         requestWrite, ...writes, this.repo.put(key, { fingerprint, result: reservations }),
         this.repo.audit(requestId, user.userId, 'ASSIGNED', reason ?? 'Approved recommendation', now, { reservations }),
+      ]);
+      await Promise.all([
+        emitRealtime('request.updated', resourceRooms({ shelterId: request.shelterId }), {
+          requestId, shelterId: request.shelterId,
+        }),
+        ...reservations.flatMap((reservation) => [
+          emitRealtime('delivery.assigned', resourceRooms({
+            centerId: reservation.centerId, shelterId: reservation.shelterId, volunteerId: reservation.volunteerId,
+          }), {
+            deliveryId: reservation.deliveryId, requestId: reservation.requestId, centerId: reservation.centerId,
+            shelterId: reservation.shelterId, volunteerId: reservation.volunteerId, status: 'ASSIGNED',
+          }),
+          emitRealtime('inventory.updated', resourceRooms({ centerId: reservation.centerId }), {
+            centerId: reservation.centerId, itemType: reservation.itemType,
+          }),
+        ]),
       ]);
       return reservations;
     }, 'The assignment changed concurrently. Refresh recommendations.');
@@ -130,7 +147,10 @@ export class AdminDispatchService {
           this.repo.request(request, delivery.itemType, -delivery.remainingQuantity, 0, now),
           this.repo.request(destination, delivery.itemType, delivery.remainingQuantity, 0, now),
           this.repo.delete(dispatchKeys.allocation(request.requestId, delivery.deliveryId)),
-          this.repo.put(dispatchKeys.allocation(destination.requestId, delivery.deliveryId), { deliveryId: delivery.deliveryId }),
+          this.repo.put(dispatchKeys.allocation(destination.requestId, delivery.deliveryId), { deliveryId: delivery.deliveryId, createdAt: now }),
+          this.repo.put(dispatchKeys.allocationHistory(destination.requestId, now, delivery.deliveryId), {
+            deliveryId: delivery.deliveryId, createdAt: now,
+          }),
           this.repo.audit(destination.requestId, user.userId, 'REDIRECTED_IN', input.reason, now, {
             deliveryId: delivery.deliveryId, fromRequestId: request.requestId, quantity: delivery.remainingQuantity,
           }),
@@ -167,6 +187,28 @@ export class AdminDispatchService {
           fromVolunteerId: delivery.volunteerId, toVolunteerId: next.volunteerId, quantity: delivery.remainingQuantity,
         }),
       ]);
+      const eventPublishes = [emitRealtime(input.requestId ? 'delivery.status' : 'delivery.assigned', resourceRooms({
+        centerId: next.centerId,
+        shelterId: request.shelterId,
+        volunteerId: delivery.volunteerId,
+      }).concat(resourceRooms({
+        shelterId: next.shelterId,
+        volunteerId: next.volunteerId,
+      })), {
+        deliveryId: next.deliveryId, requestId: next.requestId, centerId: next.centerId,
+        shelterId: next.shelterId, volunteerId: next.volunteerId, status: next.status,
+      })];
+      if (input.requestId) {
+        eventPublishes.push(
+          emitRealtime('request.updated', resourceRooms({ shelterId: request.shelterId }), {
+            requestId: request.requestId, shelterId: request.shelterId,
+          }),
+          emitRealtime('request.updated', resourceRooms({ shelterId: next.shelterId }), {
+            requestId: next.requestId, shelterId: next.shelterId,
+          }),
+        );
+      }
+      await Promise.all(eventPublishes);
       return next;
     }, 'This delivery changed concurrently. Refresh dispatch.');
   }
@@ -181,6 +223,9 @@ export class AdminDispatchService {
         this.repo.writeRequest(request, next, now),
         this.repo.audit(requestId, user.userId, 'EMERGENCY', reason, now, { previousUrgency: request.urgency }),
       ]);
+      await emitRealtime('emergency.created', resourceRooms({ shelterId: request.shelterId }), {
+        requestId, shelterId: request.shelterId, urgency: 'CRITICAL',
+      });
       return { ...next, updatedAt: nextTimestamp(request.updatedAt, now) };
     }, 'This request changed concurrently. Refresh dispatch.');
   }
@@ -264,6 +309,23 @@ export class AdminDispatchService {
           releasedDeliveryIds: releasedIds, flaggedDeliveryIds: flaggedIds,
         }),
       ]);
+      const eventPublishes = [emitRealtime('request.updated', resourceRooms({ shelterId: request.shelterId }), {
+        requestId: id, shelterId: request.shelterId, status: next.status,
+      })];
+      for (const delivery of deliveries) {
+        if (!releasedIds.includes(delivery.deliveryId) && !flaggedIds.includes(delivery.deliveryId)) continue;
+        const released = releasedIds.includes(delivery.deliveryId);
+        eventPublishes.push(emitRealtime('delivery.status', resourceRooms({
+          centerId: delivery.centerId, shelterId: delivery.shelterId, volunteerId: delivery.volunteerId,
+        }), { deliveryId: delivery.deliveryId, requestId: id, status: released ? 'CANCELLED' : delivery.status,
+          reallocationRequired: flaggedIds.includes(delivery.deliveryId) }));
+      }
+      for (const { reservation } of released.values()) {
+        eventPublishes.push(emitRealtime('inventory.updated', resourceRooms({ centerId: reservation.centerId }), {
+          centerId: reservation.centerId, itemType: reservation.itemType,
+        }));
+      }
+      await Promise.all(eventPublishes);
       return { ...next, itemTypes: next.items.map(({ itemType }) => itemType),
         status: statusFromRequestTotals(next.items, next.status), updatedAt: nextTimestamp(request.updatedAt, now) };
     }, 'The request changed concurrently. Refresh and retry the demand change.');

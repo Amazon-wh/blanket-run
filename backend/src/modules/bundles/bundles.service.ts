@@ -7,6 +7,7 @@ import { decodeCursor, encodeCursor } from '../../utils/pagination';
 import type { DonationsService } from '../donations/donations.service';
 import type { InventoryService } from '../inventory/inventory.service';
 import { BundlesRepository } from './bundles.repository';
+import { emitRealtime, resourceRooms } from '../realtime/realtime.events';
 import type { BundleRecord, CreateBundleInput } from './bundles.types';
 
 /**
@@ -137,6 +138,10 @@ export class BundlesService {
       }
       throw error;
     }
+
+    await emitRealtime('inventory.updated', resourceRooms({ centerId: input.centerId }), {
+      centerId: input.centerId, itemType: input.itemType,
+    });
 
     return bundle;
   }

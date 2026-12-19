@@ -395,6 +395,7 @@ Example frontend variable:
 
 ``` dotenv
 VITE_API_BASE_URL=http://localhost:4000/api/v1
+VITE_WS_URL=
 VITE_COGNITO_USER_POOL_ID=
 VITE_COGNITO_CLIENT_ID=
 ```
@@ -404,7 +405,9 @@ requires the deployed User Pool outputs; UI-only demo role switching is
 not authentication. For Lambda, omit `DYNAMODB_ENDPOINT`; the SDK uses
 the function's AWS region and least-privilege execution role. See
 [Phase 0 AWS infrastructure](docs/PHASE0_INFRASTRUCTURE.md) for SAM
-validation, deployment, and post-deployment checks.
+validation, deployment, and post-deployment checks. Set `VITE_WS_URL` to the
+SAM `WebSocketUrl` output to enable authenticated live updates in non-demo
+sessions. On reconnect, active pages reload their authoritative REST data.
 
 ## Main workflows
 

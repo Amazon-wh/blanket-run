@@ -18,6 +18,7 @@ import {
 } from '../../services/logisticsService';
 import { ShelterReceipts } from './ShelterReceipts';
 import { mockStore } from '../../services/mockStore';
+import { useRealtimeRefresh } from '../../services/realtimeClient';
 import type { ItemType, ShelterRequest, UrgencyLevel } from '../../types/domain';
 
 function rememberedShelter(userId?: string) {
@@ -72,6 +73,7 @@ export function ShelterOverviewPage() {
   useEffect(() => {
     void loadRequests();
   }, [loadRequests]);
+  useRealtimeRefresh(() => { void loadRequests(); }, ['request.created', 'request.updated', 'delivery.status', 'emergency.created']);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -364,6 +366,7 @@ export function ShelterRequestsPage() {
   const [itemFilter, setItemFilter] = useState<string>('ALL');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [realtimeVersion, setRealtimeVersion] = useState(0);
 
   useEffect(() => {
     setLoading(true);
@@ -381,7 +384,11 @@ export function ShelterRequestsPage() {
         );
       })
       .finally(() => setLoading(false));
-  }, [shelterId, useMock, user?.name, user?.userId]);
+  }, [shelterId, useMock, user?.name, user?.userId, realtimeVersion]);
+
+  useRealtimeRefresh(() => setRealtimeVersion((version) => version + 1), [
+    'request.created', 'request.updated', 'delivery.status', 'emergency.created',
+  ]);
 
   const filtered = requests.filter((r) => {
     if (urgencyFilter !== 'ALL' && r.urgency !== urgencyFilter) return false;
@@ -498,6 +505,7 @@ export function ShelterRequestDetailPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [realtimeVersion, setRealtimeVersion] = useState(0);
 
   const ctx = {
     useMock,
@@ -527,7 +535,11 @@ export function ShelterRequestDetailPage() {
         );
       })
       .finally(() => setLoading(false));
-  }, [id, useMock, user?.name, user?.userId]);
+  }, [id, useMock, user?.name, user?.userId, realtimeVersion]);
+
+  useRealtimeRefresh(() => setRealtimeVersion((version) => version + 1), [
+    'request.updated', 'delivery.status', 'emergency.created',
+  ]);
 
   const handleUpdate = async (e: FormEvent) => {
     e.preventDefault();

@@ -2,6 +2,7 @@ import type { AuthenticatedUser } from '../../types/common.types';
 import { ApiError } from '../../utils/ApiError';
 import { encodeGeohash } from '../../utils/geohash';
 import { VolunteersRepository } from './volunteers.repository';
+import { emitRealtime, resourceRooms } from '../realtime/realtime.events';
 import type {
   UpdateVolunteerStatusInput,
   UpsertVolunteerProfileInput,
@@ -66,7 +67,11 @@ export class VolunteersService {
       updatedAt: now,
     };
 
-    return this.repo.upsertProfile(profile);
+    const saved = await this.repo.upsertProfile(profile);
+    await emitRealtime('volunteer.updated', resourceRooms({ volunteerId: user.userId }), {
+      volunteerId: user.userId, availability: saved.availability,
+    });
+    return saved;
   }
 
   async updateAvailability(
@@ -93,7 +98,7 @@ export class VolunteersService {
     }
 
     const now = new Date().toISOString();
-    return this.repo.updateAvailability({
+    const saved = await this.repo.updateAvailability({
       volunteerId: user.userId,
       status: input.status,
       latitude,
@@ -101,5 +106,9 @@ export class VolunteersService {
       geohash,
       updatedAt: now,
     });
+    await emitRealtime('volunteer.updated', resourceRooms({ volunteerId: user.userId }), {
+      volunteerId: user.userId, availability: saved.availability,
+    });
+    return saved;
   }
 }

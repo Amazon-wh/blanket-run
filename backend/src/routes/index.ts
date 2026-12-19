@@ -21,6 +21,9 @@ import { SheltersService } from '../modules/shelters/shelters.service';
 import { VolunteersRepository } from '../modules/volunteers/volunteers.repository';
 import { createVolunteersRouter } from '../modules/volunteers/volunteers.routes';
 import { VolunteersService } from '../modules/volunteers/volunteers.service';
+import { AnalyticsRepository } from '../modules/analytics/analytics.repository';
+import { createAnalyticsRouter } from '../modules/analytics/analytics.routes';
+import { AnalyticsService } from '../modules/analytics/analytics.service';
 import { DispatchRepository } from '../modules/dispatch/dispatch.repository';
 import { createDispatchRouter } from '../modules/dispatch/dispatch.routes';
 import { DispatchService } from '../modules/dispatch/dispatch.service';
@@ -94,6 +97,10 @@ export function createApiRouter(options?: ApiRouterOptions): Router {
   router.use(createAdminRouter(adminDispatch, new AdminMapService(dispatch, sheltersService), createRoutingService(), options?.tokenVerifier));
   router.use('/requests', createRequestsRouter(options?.tokenVerifier, sheltersService, adminDispatch));
   router.use('/volunteers', createVolunteersRouter(options?.tokenVerifier, volunteersService));
+  router.use('/admin', createAnalyticsRouter(
+    options?.tokenVerifier,
+    new AnalyticsService(new AnalyticsRepository(options?.dynamoRepository)),
+  ));
 
   return router;
 }

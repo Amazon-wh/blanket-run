@@ -6,6 +6,7 @@ import { ApiError } from '../../utils/ApiError';
 import { decodeCursor, encodeCursor } from '../../utils/pagination';
 import type { InventoryService } from '../inventory/inventory.service';
 import type { StockMovementRecord } from '../inventory/inventory.types';
+import { emitRealtime, resourceRooms } from '../realtime/realtime.events';
 import { DonationsRepository } from './donations.repository';
 import { DonationUploadService, getDonorUploadPrefix } from './uploads.service';
 import type {
@@ -117,6 +118,8 @@ export class DonationsService {
       throw error;
     }
 
+    await emitRealtime('donation.created', ['admins'], { donationId, status: record.status });
+
     return record;
   }
 
@@ -222,6 +225,10 @@ export class DonationsService {
       }
       throw error;
     }
+
+    await emitRealtime('donation.updated', resourceRooms({ centerId: input.centerId ?? donation.centerId }), {
+      donationId, status: input.status,
+    });
 
     return {
       ...donation,
@@ -330,6 +337,15 @@ export class DonationsService {
         );
       }
       throw error;
+    }
+
+    await emitRealtime('donation.updated', resourceRooms({ centerId: input.centerId }), {
+      donationId, status: nextStatus,
+    });
+    if (totalAccepted > 0) {
+      await emitRealtime('inventory.updated', resourceRooms({ centerId: input.centerId }), {
+        centerId: input.centerId, itemTypes: [...acceptedTotals.keys()],
+      });
     }
 
     const updatedDonation: DonationRecord = {

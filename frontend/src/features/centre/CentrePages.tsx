@@ -21,6 +21,7 @@ import {
   verifyDonation,
 } from '../../services/logisticsService';
 import { mockStore } from '../../services/mockStore';
+import { useRealtimeRefresh } from '../../services/realtimeClient';
 import type {
   Bundle,
   CentreProfile,
@@ -90,6 +91,8 @@ export function CentreOverviewPage() {
       setLoading(false);
     }
   }, [centerId, useMock, user?.name, user?.userId]);
+
+  useRealtimeRefresh(() => { void loadData(); }, ['inventory.updated', 'donation.updated', 'delivery.status']);
 
   useEffect(() => {
     void loadData();
@@ -483,6 +486,8 @@ export function CentreInventoryPage() {
     }
   }, [centerId, useMock, user?.name, user?.userId]);
 
+  useRealtimeRefresh(() => { void loadInventory(); }, ['inventory.updated', 'delivery.status']);
+
   useEffect(() => {
     void loadInventory();
   }, [loadInventory]);
@@ -740,6 +745,8 @@ export function CentreBundlesPage() {
       setLoading(false);
     }
   }, [centerId, useMock, user?.name, user?.userId]);
+
+  useRealtimeRefresh(() => { void loadBundles(); }, ['inventory.updated', 'delivery.status']);
 
   useEffect(() => {
     void loadBundles();
