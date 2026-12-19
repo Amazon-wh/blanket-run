@@ -8,12 +8,21 @@ import { getEnv } from '../../config/env';
 import type { RealtimeEvent, RealtimeRoom } from './realtime.types';
 import { RealtimeRepository } from './realtime.repository';
 
+export interface RealtimeGateway {
+  post(connectionId: string, data: Uint8Array): Promise<void>;
+}
+
 export class RealtimeService {
   private readonly repo: RealtimeRepository;
-  private client?: ApiGatewayManagementApiClient;
+  private gateway?: RealtimeGateway;
 
-  constructor(repo = new RealtimeRepository(), private readonly endpoint = process.env.WEBSOCKET_MANAGEMENT_ENDPOINT) {
+  constructor(
+    repo = new RealtimeRepository(),
+    private readonly endpoint = process.env.WEBSOCKET_MANAGEMENT_ENDPOINT,
+    gateway?: RealtimeGateway,
+  ) {
     this.repo = repo;
+    this.gateway = gateway;
   }
 
   async emit<T extends Record<string, unknown>>(type: string, rooms: RealtimeRoom[], data: T): Promise<void> {
@@ -22,13 +31,10 @@ export class RealtimeService {
       eventId: randomUUID(), timestamp: new Date().toISOString(), version: 1, type, data,
     };
     const connectionIds = [...new Set((await Promise.all(rooms.map((room) => this.repo.connectionIds(room)))).flat())];
-    const client = this.getClient();
+    const gateway = this.getGateway();
     await Promise.all(connectionIds.map(async (connectionId) => {
       try {
-        await client.send(new PostToConnectionCommand({
-          ConnectionId: connectionId,
-          Data: Buffer.from(JSON.stringify(event)),
-        }));
+        await gateway.post(connectionId, Buffer.from(JSON.stringify(event)));
       } catch (error) {
         if (error instanceof GoneException || (typeof error === 'object' && error !== null && 'name' in error && error.name === 'GoneException')) {
           await this.repo.disconnect(connectionId);
@@ -39,11 +45,16 @@ export class RealtimeService {
     }));
   }
 
-  private getClient(): ApiGatewayManagementApiClient {
-    if (!this.client) {
-      this.client = new ApiGatewayManagementApiClient({ region: getEnv().AWS_REGION, endpoint: this.endpoint });
+  private getGateway(): RealtimeGateway {
+    if (!this.gateway) {
+      const client = new ApiGatewayManagementApiClient({ region: getEnv().AWS_REGION, endpoint: this.endpoint });
+      this.gateway = {
+        post: async (connectionId, data) => {
+          await client.send(new PostToConnectionCommand({ ConnectionId: connectionId, Data: data }));
+        },
+      };
     }
-    return this.client;
+    return this.gateway;
   }
 }
 
