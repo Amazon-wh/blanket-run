@@ -1,11 +1,11 @@
+import { mapLayers } from './mapLayers';
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { geohashBounds, type HeatmapBucket } from '../../services/analyticsService';
 import type { GeoPoint } from '../../types/domain';
 
-export type MapPin = { id: string; label: string; location: GeoPoint; kind: 'centre' | 'shelter' | 'volunteer' | 'delivery'; select: () => void };
-const colors = { centre: '#0369a1', shelter: '#b45309', volunteer: '#047857', delivery: '#6d28d9' };
+export type MapPin = { id: string; label: string; location: GeoPoint; kind: keyof typeof mapLayers; select: () => void };
 const coordinates = ({ latitude, longitude }: GeoPoint): L.LatLngTuple => [latitude, longitude];
 
 export function CommandMap({ pins, lines, selected, heatmap }: {
@@ -39,14 +39,14 @@ export function CommandMap({ pins, lines, selected, heatmap }: {
     for (const line of lines) {
       if (line.points.length < 2) continue;
       L.polyline(line.points, {
-        color: line.selected ? '#be185d' : colors.delivery, weight: line.selected ? 5 : 3,
+        color: line.selected ? '#215647' : mapLayers.delivery.color, weight: line.selected ? 5 : 3,
         dashArray: line.estimated ? '6 6' : undefined, opacity: line.selected ? 0.95 : 0.7,
       }).addTo(layers);
     }
     for (const pin of pins) {
       const icon = L.divIcon({
         className: 'blanket-map-marker',
-        html: `<span style="position:absolute;inset:14px;display:block;width:16px;height:16px;background:${colors[pin.kind]};border:2px solid white;border-radius:50%;box-shadow:0 0 0 ${selected === pin.id ? 3 : 1}px ${colors[pin.kind]}"></span>`,
+        html: `<span style="position:absolute;inset:14px;display:block;width:16px;height:16px;background:${mapLayers[pin.kind].color};border:2px solid white;border-radius:50%;box-shadow:0 0 0 ${selected === pin.id ? 3 : 1}px ${mapLayers[pin.kind].color}"></span>`,
         iconSize: [44, 44], iconAnchor: [22, 22],
       });
       const label = document.createElement('span');

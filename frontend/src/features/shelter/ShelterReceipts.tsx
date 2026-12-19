@@ -1,3 +1,6 @@
+import { useTranslation } from 'react-i18next';
+import { SectionTitle } from '../../components/Workflow';
+import { useRealtimeRefresh } from '../../services/realtimeClient';
 import { Localized } from '../../locales/i18n';
 import { Button } from '../../components/ui/button';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
@@ -8,6 +11,7 @@ import type { Delivery, ReceiptInput } from '../../types/domain';
 const field = 'w-full rounded-lg border border-input px-3 py-2 text-sm';
 
 function ReceiptForm({ delivery, busy, confirm }: { delivery: Delivery; busy: boolean; confirm: (input: ReceiptInput) => void }) {
+  const { t } = useTranslation();
   const receipt = delivery.pendingReceipt!;
   const [quantity, setQuantity] = useState(receipt.reportedQuantity);
   const mismatch = quantity !== receipt.reportedQuantity;
@@ -18,17 +22,17 @@ function ReceiptForm({ delivery, busy, confirm }: { delivery: Delivery; busy: bo
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-lg border border-slate-200 p-4">
-      <h3 className="font-medium">{receipt.reportedQuantity} × {delivery.itemType.toLowerCase()} reported at drop-off</h3>
+    <form onSubmit={submit} className="space-y-3 rounded-2xl border border-border bg-sky/45 p-4">
+      <h3 className="text-xl font-semibold">{receipt.reportedQuantity} × {t(delivery.itemType)} · {t('Drop-off reported')}</h3>
       <p className="text-sm text-muted-foreground">
         Centre {delivery.centerId} · <Link className="underline" to={`/shelter/requests/${delivery.requestId}`}>Request {delivery.requestId}</Link>
       </p>
       {receipt.notes && <p className="text-sm text-muted-foreground">{receipt.notes}</p>}
-      <label className="block text-sm">Units received
+      <label className="grid gap-1 text-sm font-bold">{t('Items received')}
         <input className={field} type="number" required min={0} max={receipt.reportedQuantity} value={Number.isNaN(quantity) ? '' : quantity}
           onChange={(event) => setQuantity(event.target.valueAsNumber)} />
       </label>
-      <label className="block text-sm">{mismatch ? 'Quantity mismatch notes (required)' : 'Receipt notes'}
+      <label className="grid gap-1 text-sm font-bold">{t(mismatch ? 'Explain why the counts differ' : 'Receipt notes (optional)')}
         <textarea className={field} name="notes" required={mismatch} maxLength={500} />
       </label>
       <Button className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white disabled:opacity-50" disabled={busy}>
@@ -41,21 +45,33 @@ function ReceiptForm({ delivery, busy, confirm }: { delivery: Delivery; busy: bo
 export function ShelterReceipts({ demo, actorId, shelterId, onConfirmed }: {
   demo: boolean; actorId: string; shelterId: string; onConfirmed: () => Promise<void>;
 }) {
+  const { t } = useTranslation();
   const api = useMemo(() => dispatchApi(demo, actorId, shelterId), [demo, actorId, shelterId]);
   const [tasks, setTasks] = useState<Delivery[]>([]);
+  const [loading, setLoading] = useState(true);
   const [cursor, setCursor] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const keys = useRef(new Map<string, string>());
+  const revision = useRef(0);
 
   const load = useCallback(async (next?: string) => {
+    const currentRevision = ++revision.current;
     const page = demo && !shelterId ? { data: [], nextCursor: undefined } : await api.tasks(next);
+    if (currentRevision !== revision.current) return;
+    setError('');
     setTasks((current) => next ? [...current, ...page.data] : page.data);
     setCursor(page.nextCursor);
   }, [api, demo, shelterId]);
 
-  useEffect(() => { void load().catch((err: unknown) => setError(dispatchError(err))); }, [load]);
+  useEffect(() => {
+    setLoading(true);
+    void load().catch((err: unknown) => setError(dispatchError(err))).finally(() => setLoading(false));
+  }, [load]);
+  useRealtimeRefresh(() => {
+    void load().catch((err: unknown) => setError(dispatchError(err)));
+  }, ['delivery.status']);
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -85,14 +101,11 @@ export function ShelterReceipts({ demo, actorId, shelterId, onConfirmed }: {
   }
 
   return (
-    <section className="space-y-3 rounded-2xl border border-border bg-card p-5 shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold">Confirm a delivery</h2>
-        <Button variant="outline"  disabled={busy} onClick={() => void run(() => load())}>Refresh receipts</Button>
-      </div>
+    <section className="paper-panel space-y-3 p-4 sm:p-5">
+      <SectionTitle title="Confirm a delivery" action={<Button variant="outline" disabled={busy || loading} onClick={() => void run(() => load())}>{t('Refresh receipts')}</Button>} />
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {notice && <p role="status" className="text-sm text-emerald-700">{notice}</p>}
-      {tasks.length === 0 && <p className="text-sm text-muted-foreground">No drop-offs awaiting confirmation.</p>}
+      {loading ? <p role="status">{t('Loading deliveries…')}</p> : !error && !tasks.some((task) => task.pendingReceipt) && <p className="rounded-xl bg-mint p-3 text-sm">{t('No drop-offs awaiting confirmation.')}</p>}
       {tasks.map((delivery) => delivery.pendingReceipt &&
         <ReceiptForm key={delivery.pendingReceipt.receiptId} delivery={delivery} busy={busy} confirm={(input) => confirm(delivery, input)} />)}
       {cursor && <Button variant="outline"  disabled={busy} onClick={() => void run(() => load(cursor))}>Load more receipts</Button>}

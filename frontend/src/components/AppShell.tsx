@@ -59,9 +59,9 @@ function ConnectionDetails() {
   };
 
   return (
-    <details onToggle={(event) => { if (event.currentTarget.open && !status) void check(); }} className="rounded-xl border border-border px-3 text-sm">
-      <summary className="flex min-h-11 list-none items-center gap-2 font-semibold"><Activity className="size-4" aria-hidden /> Connection details</summary>
-      <div className="space-y-2 pb-3 text-muted-foreground">
+    <details onToggle={(event) => { if (event.currentTarget.open && !status) void check(); }} className="rounded-xl border border-current/30 px-3 text-sm">
+      <summary className="flex min-h-11 list-none items-center gap-2 font-semibold"><Activity className="size-4" aria-hidden /> <Localized text="Connection details" /></summary>
+      <div className="space-y-2 pb-3 opacity-90">
         <p role="status">{status}</p>
         <p className="wrap-anywhere text-xs">{getApiBaseUrl()}</p>
         <Button type="button" variant="outline" onClick={() => void check()}>Check again</Button>
@@ -100,14 +100,16 @@ export function AppShell() {
       <nav aria-label="Dashboard navigation" className="grid gap-1">
         {NAV_BY_ROLE[user.role].map(({ to, label, icon: Icon, end }) => (
           <NavLink key={to} to={to} end={end} onClick={() => setMobileOpen(false)} className={({ isActive }) =>
-            `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-bold transition-colors ${isActive ? 'bg-primary text-white' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`
+            `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-bold transition-colors ${mode === 'desktop'
+              ? isActive ? 'bg-accent text-foreground' : 'text-primary-foreground hover:bg-white/10'
+              : isActive ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'}`
           }><Icon className="size-[18px]" aria-hidden /><Localized text={label} /></NavLink>
         ))}
       </nav>
       {isDemoSession && (
-        <div className="rounded-2xl bg-muted p-3">
+        <div className={mode === 'desktop' ? 'rounded-2xl bg-white/10 p-3' : 'rounded-2xl bg-muted p-3'}>
           <label htmlFor={`demo-role-${mode}`} className="block text-sm font-bold"><Localized text="Try another demo role" /></label>
-          <select id={`demo-role-${mode}`} className="mt-2 min-h-11 w-full rounded-xl border border-input bg-card px-2 text-sm" value={user.role} onChange={(event) => {
+          <select id={`demo-role-${mode}`} className="mt-2 min-h-11 w-full rounded-xl border border-input bg-card px-2 text-sm text-foreground" value={user.role} onChange={(event) => {
             const role = event.target.value as Role;
             loginDemoRole(role);
             setMobileOpen(false);
@@ -122,10 +124,10 @@ export function AppShell() {
   );
 
   return (
-    <div className="min-h-screen lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
+    <div className="min-h-screen lg:grid lg:grid-cols-[14.5rem_minmax(0,1fr)]">
       <a href="#workspace-main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-card focus:p-3">Skip to dashboard</a>
-      <aside className="sticky top-0 hidden h-dvh flex-col gap-6 overflow-y-auto border-r border-border bg-card p-4 lg:flex">
-        <Brand />
+      <aside className="sticky top-0 hidden h-dvh flex-col gap-6 overflow-y-auto bg-primary p-4 text-primary-foreground [--ring:#f5cf72] lg:flex">
+        <Brand onDark />
         {renderNavigation('desktop')}
       </aside>
       <div className="min-w-0">
@@ -133,20 +135,23 @@ export function AppShell() {
           <div className="mx-auto flex min-h-16 max-w-[90rem] flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-7">
             <div className="flex flex-wrap items-center gap-2 sm:gap-3">
               <Sheet open={mobileOpen} onOpenChange={setMobileOpen} title="Blanket Run"
-                trigger={<Button type="button" variant="outline" className="px-3 lg:hidden"><Menu aria-hidden /> Menu</Button>}>
+                trigger={<Button type="button" variant="outline" className="px-3 lg:hidden"><Menu aria-hidden /> {t('Menu')}</Button>}>
                 {renderNavigation('mobile')}
+                <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-border pt-3"><LanguageSelector />
+                  <Button variant="outline" onClick={() => { logout(); navigate('/login'); }}><LogOut aria-hidden /> {t('Sign out')}</Button>
+                </div>
               </Sheet>
               <span className="text-sm font-bold sm:text-base">{t(ROLE_LABELS[user.role])}</span>
               {isDemoSession && <Badge className="border-transparent bg-accent">Demo</Badge>}
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="hidden max-w-48 truncate text-sm text-muted-foreground sm:block">{user.name}</span>
+            <div className="hidden flex-wrap items-center gap-2 lg:flex">
+              <span className="max-w-48 truncate text-sm text-muted-foreground sm:block">{user.name}</span>
               <LanguageSelector />
               <Button type="button" variant="ghost" onClick={() => { logout(); navigate('/login'); }}><LogOut aria-hidden /> <Localized text="Sign out" /></Button>
             </div>
           </div>
         </header>
-        <main id="workspace-main" tabIndex={-1} className="workspace-content mx-auto max-w-[90rem] px-4 py-5 outline-none sm:px-7 sm:py-7">
+        <main id="workspace-main" tabIndex={-1} className="workspace-content mx-auto max-w-[84rem] px-4 py-5 outline-none sm:px-7 sm:py-7">
           <Outlet />
           <div className="mt-8 lg:hidden"><ConnectionDetails /></div>
         </main>

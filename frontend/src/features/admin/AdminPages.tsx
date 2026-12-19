@@ -1,6 +1,10 @@
+import { useTranslation } from 'react-i18next';
+import { SectionTitle, StatStrip } from '../../components/Workflow';
+import { ReliefPoster } from '../../components/relief/ReliefVisual';
+import { StatusBadge } from '../../components/StatusBadge';
 import { OperationsAlerts } from './OperationsAlerts';
 import { Localized } from '../../locales/i18n';
-import { BarChart3, Boxes, ClipboardList, LayoutGrid, Map, Truck } from 'lucide-react';
+import { BarChart3, ClipboardList, LayoutGrid, Map } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PageIntro } from '../../components/PageIntro';
@@ -13,6 +17,7 @@ import { adminApi, type MapSnapshot } from '../../services/adminService';
 import { AdminDispatchPage } from './AdminDispatchPage';
 
 export function AdminOverviewPage() {
+  const { t } = useTranslation();
   const { isDemoSession } = useAuth();
   const [snapshot, setSnapshot] = useState<MapSnapshot>();
   const [failed, setFailed] = useState(false);
@@ -21,7 +26,7 @@ export function AdminOverviewPage() {
   useEffect(() => {
     let active = true;
     void adminApi(isDemoSession).snapshot().then((data) => {
-      if (active) setSnapshot(data);
+      if (active) { setSnapshot(data); setFailed(false); }
     }).catch(() => {
       if (active) setFailed(true);
     });
@@ -34,12 +39,8 @@ export function AdminOverviewPage() {
   ]);
 
   const available = snapshot?.centres.flatMap((centre) => centre.inventory).reduce((total, row) => total + row.available, 0);
-  const metrics = [
-    { label: 'Items ready to send', action: 'View stock', count: available, icon: Boxes, color: 'bg-mint', to: '/admin/inventory' },
-    { label: 'Open shelter requests', action: 'View requests', count: snapshot?.requests.length, icon: ClipboardList, color: 'bg-accent', to: '/admin/requests' },
-    { label: 'Active deliveries', action: 'View deliveries', count: snapshot?.activeDeliveries.length, icon: Truck, color: 'bg-muted', to: '/admin/deliveries' },
-  ];
-
+  const urgent = snapshot?.requests.filter((request) => request.urgency === 'CRITICAL' || request.emergencyReason) ?? [];
+  const interventions = snapshot?.activeDeliveries.filter((delivery) => delivery.reallocationRequired || delivery.hasPendingReceipt) ?? [];
   return (
     <div className="space-y-5">
       <PageIntro title="Operations overview" description="See what’s in stock, who needs supplies, and which deliveries are under way." icon={LayoutGrid}
@@ -49,15 +50,43 @@ export function AdminOverviewPage() {
         <p>Could not load operations. Try refreshing the counts.</p>
         <Button variant="outline" onClick={() => { setFailed(false); setAttempt((value) => value + 1); }}><Localized text="Try again" /></Button>
       </Alert>}
-      <div className="grid gap-4 sm:grid-cols-3">
-        {metrics.map(({ label, count, icon: Icon, color, to, action }) => (
-          <Card key={to} className="p-4 sm:p-5">
-            <span className={`mb-4 grid size-11 place-items-center rounded-xl ${color}`}><Icon aria-hidden /></span>
-            <h2 className="font-bold">{label}</h2>
-            <p className="my-2 text-3xl font-extrabold tracking-tight text-primary tabular-nums">{count ?? '—'}</p>
-            <Button asChild variant="outline"><Link to={to}>{action}</Link></Button>
-          </Card>
-        ))}
+      <div className="work-grid">
+        <section className="paper-panel space-y-4 p-4 sm:p-5">
+          <SectionTitle title="Needs attention" icon={ClipboardList} />
+          {!isDemoSession && snapshot && <OperationsAlerts deliveries={snapshot.activeDeliveries} />}
+          {snapshot && !urgent.length && !interventions.length && <p className="rounded-xl bg-mint p-3">{t('No urgent requests or deliveries to review.')}</p>}
+          {urgent.length > 0 && <div>
+            <h3 className="text-lg font-semibold">{t('Urgent shelter requests')}</h3>
+            <ul className="mt-2 divide-y divide-border">{urgent.slice(0, 5).map((request) => (
+              <li key={request.requestId}><Link className="action-row" to={`/admin/requests?request=${encodeURIComponent(request.requestId)}`}>
+                <span className="font-bold">{snapshot?.shelters.find((shelter) => shelter.shelterId === request.shelterId)?.name ?? request.shelterId}</span>
+                <StatusBadge value={request.urgency} />
+              </Link></li>
+            ))}</ul>
+          </div>}
+          {interventions.length > 0 && <div>
+            <h3 className="text-lg font-semibold">{t('Deliveries to review')}</h3>
+            <ul className="mt-2 divide-y divide-border">{interventions.slice(0, 5).map((delivery) => (
+              <li key={delivery.deliveryId}><Link className="action-row" to={`/admin/deliveries?delivery=${encodeURIComponent(delivery.deliveryId)}`}>
+                <span className="font-bold">{delivery.deliveryId}</span>
+                <StatusBadge value={delivery.reallocationRequired ? 'REALLOCATION_REQUIRED' : 'AWAITING_SHELTER_CONFIRMATION'} />
+              </Link></li>
+            ))}</ul>
+          </div>}
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" asChild><Link to="/admin/requests">{t('View requests')}</Link></Button>
+            <Button variant="outline" asChild><Link to="/admin/deliveries">{t('View deliveries')}</Link></Button>
+          </div>
+        </section>
+        <aside className="work-rail">
+          <div className="overflow-hidden rounded-3xl bg-sky"><ReliefPoster stage="deliver" decorative className="aspect-[1.7]" /></div>
+          <SectionTitle title="Operations at a glance" />
+          <StatStrip values={[
+            { label: 'Items ready to send', value: available ?? '—' },
+            { label: 'Open shelter requests', value: snapshot?.requests.length ?? '—', tone: 'accent' },
+            { label: 'Active deliveries', value: snapshot?.activeDeliveries.length ?? '—', tone: 'sky' },
+          ]} />
+        </aside>
       </div>
     </div>
   );
@@ -69,6 +98,7 @@ export function AdminInventoryPage() { return <AdminDispatchPage mode="inventory
 export function AdminDeliveriesPage() { return <AdminDispatchPage mode="deliveries" />; }
 
 export function AdminAnalyticsPage() {
+  const { t } = useTranslation();
   const { isDemoSession } = useAuth();
   const [snapshot, setSnapshot] = useState<AnalyticsSnapshot>();
   const [activeDeliveries, setActiveDeliveries] = useState<MapSnapshot['activeDeliveries']>([]);
@@ -105,58 +135,60 @@ export function AdminAnalyticsPage() {
     'delivery.status', 'emergency.created',
   ]);
 
-  const metricCards = snapshot ? [
-    { label: 'Total received', value: snapshot.totals.totalReceived },
-    { label: 'Available', value: snapshot.totals.available },
-    { label: 'Reserved', value: snapshot.totals.reserved },
-    { label: 'Picked up', value: snapshot.totals.pickedUp },
-    { label: 'Delivered', value: snapshot.totals.delivered },
-    { label: 'Open requests', value: snapshot.requests.open },
-    { label: 'Fulfilled requests', value: snapshot.requests.fulfilled },
-  ] : [];
-
+  const maxUnfilled = Math.max(1, ...(snapshot?.unfulfilledDemand.map((line) => line.quantity) ?? []));
   return (
     <div className="space-y-5">
       <PageIntro title="Reports" description="Track how many supplies reach shelters and how needs change over time." icon={BarChart3} />
       {loading && <p role="status">Loading analytics…</p>}
-      {error && <Alert role="alert" className="flex flex-wrap items-center justify-between gap-3">
+      {isDemoSession ? <div className="work-grid">
+        <section className="paper-panel space-y-3 p-5">
+          <SectionTitle title="Sign in to see live reports" />
+          <p className="text-muted-foreground">{t('Reports use current stock, requests, and deliveries from an administrator account.')}</p>
+          <Button asChild><Link to="/login" state={{ returnTo: '/admin/analytics' }}>{t('Sign in')}</Link></Button>
+        </section>
+        <div className="overflow-hidden rounded-3xl"><ReliefPoster stage="pack" decorative className="aspect-[1.55]" /></div>
+      </div> : error && <Alert role="alert" className="flex flex-wrap items-center justify-between gap-3">
         <p>{error}</p>
-        {!isDemoSession && <Button variant="outline" onClick={() => setAttempt((value) => value + 1)}><Localized text="Try again" /></Button>}
+        <Button variant="outline" onClick={() => setAttempt((value) => value + 1)}><Localized text="Try again" /></Button>
       </Alert>}
       {snapshot && <>
         <OperationsAlerts deliveries={activeDeliveries} outlook={snapshot.demandIntelligence} />
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {metricCards.map(({ label, value }) => <Card key={label} className="p-4">
-            <p className="text-sm text-muted-foreground">{label}</p>
-            <p className="mt-1 text-2xl font-extrabold tabular-nums">{value.toLocaleString()}</p>
-          </Card>)}
-        </div>
-        <div className="grid gap-4 lg:grid-cols-3">
-          <Card className="p-5">
-            <h2 className="font-bold"><Localized text="Delivery performance" /></h2>
-            <dl className="mt-3 space-y-3 text-sm">
-              <div className="flex justify-between gap-3"><dt><Localized text="Completion rate" /></dt><dd className="font-bold">{(snapshot.completionRate * 100).toFixed(1)}%</dd></div>
-              <div className="flex justify-between gap-3"><dt>Median request to allocation</dt><dd className="font-bold">{snapshot.medianAllocationTimeMinutes === null ? '—' : `${snapshot.medianAllocationTimeMinutes} min`}</dd></div>
-              <div className="flex justify-between gap-3"><dt>Median pickup to delivery</dt><dd className="font-bold">{snapshot.medianDeliveryTimeMinutes === null ? '—' : `${snapshot.medianDeliveryTimeMinutes} min`}</dd></div>
-              <div className="flex justify-between gap-3"><dt>Requests tracked</dt><dd className="font-bold">{snapshot.requests.total}</dd></div>
+        <StatStrip values={[
+          { label: 'Total received', value: snapshot.totals.totalReceived.toLocaleString(), tone: 'sky' },
+          { label: 'Ready to send', value: snapshot.totals.available.toLocaleString() },
+          { label: 'Set aside', value: snapshot.totals.reserved.toLocaleString(), tone: 'accent' },
+          { label: 'On the way', value: snapshot.totals.pickedUp.toLocaleString(), tone: 'sky' },
+          { label: 'Delivered', value: snapshot.totals.delivered.toLocaleString(), tone: 'clay' },
+          { label: 'Open shelter requests', value: snapshot.requests.open.toLocaleString(), tone: 'accent' },
+          { label: 'Fulfilled requests', value: snapshot.requests.fulfilled.toLocaleString() },
+        ]} />
+        <div className="grid gap-4 min-[1200px]:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
+          <Card className="space-y-3 p-5">
+            <SectionTitle title="Delivery performance" />
+            <p className="font-display text-4xl font-semibold tabular-nums">{(snapshot.completionRate * 100).toFixed(1)}%</p>
+            <p className="text-sm text-muted-foreground">{t('Share of reserved items that reached shelters.')}</p>
+            <dl className="space-y-3 border-t border-border pt-3 text-sm">
+              <div className="flex justify-between gap-3"><dt>{t('Typical wait to set supplies aside')}</dt><dd className="font-bold">{snapshot.medianAllocationTimeMinutes === null ? '—' : `${snapshot.medianAllocationTimeMinutes} min`}</dd></div>
+              <div className="flex justify-between gap-3"><dt>{t('Typical time from pickup to drop-off')}</dt><dd className="font-bold">{snapshot.medianDeliveryTimeMinutes === null ? '—' : `${snapshot.medianDeliveryTimeMinutes} min`}</dd></div>
+              <div className="flex justify-between gap-3"><dt>{t('Requests tracked')}</dt><dd className="font-bold">{snapshot.requests.total}</dd></div>
             </dl>
-            <p className="mt-3 text-xs text-muted-foreground">Completion is delivered units divided by units reserved.</p>
           </Card>
-          <Card className="p-5 lg:col-span-2">
-            <h2 className="font-bold"><Localized text="Unfulfilled demand" /></h2>
-            <div className="mt-3 divide-y divide-border">
-              {snapshot.unfulfilledDemand.map((line) => <div key={line.itemType} className="flex justify-between py-3 text-sm">
-                <span>{line.itemType}</span><span className="font-bold tabular-nums">{line.quantity.toLocaleString()} units</span>
-              </div>)}
-            </div>
+          <Card className="space-y-4 p-5">
+            <SectionTitle title="Supplies still needed" />
+            {snapshot.unfulfilledDemand.map((line) => <div key={line.itemType}>
+              <p className="flex justify-between gap-3 font-bold"><span>{t(line.itemType)}</span><span className="tabular-nums">{line.quantity.toLocaleString()}</span></p>
+              <div aria-hidden className="mt-1.5 h-3 overflow-hidden rounded-full bg-muted">
+                <div className={`h-full rounded-full ${line.itemType === 'BLANKET' ? 'bg-primary' : 'bg-[#ba604c]'}`} style={{ width: `${line.quantity * 100 / maxUnfilled}%` }} />
+              </div>
+            </div>)}
           </Card>
         </div>
         <Card className="p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div><h2 className="font-bold"><Localized text="Supply outlook" /></h2><p className="mt-1 text-sm text-muted-foreground">Rule-based estimate from the last 30 days; incoming in-transit quantities are included.</p></div>
+            <div><SectionTitle title="Supply outlook" /><p className="mt-1 text-sm text-muted-foreground">{t('Estimates use the last 30 days and include supplies already on the way.')}</p></div>
             <p className="text-xs text-muted-foreground">Updated {new Date(snapshot.generatedAt).toLocaleString()}</p>
           </div>
-          <div className="mt-4 overflow-x-auto">
+          <div tabIndex={0} role="region" aria-label={t('Supply outlook')} className="mt-4 overflow-x-auto">
             <table className="w-full min-w-[620px] text-left text-sm">
               <thead><tr className="border-b text-xs text-muted-foreground">
                 <th className="py-2 pr-3"><Localized text="Item" /></th><th className="py-2 pr-3"><Localized text="Available" /></th><th className="py-2 pr-3"><Localized text="Incoming" /></th>

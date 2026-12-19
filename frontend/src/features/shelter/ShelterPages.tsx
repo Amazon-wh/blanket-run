@@ -1,8 +1,12 @@
+import { useTranslation } from 'react-i18next';
+import { SectionTitle, StatStrip } from '../../components/Workflow';
+import { ReliefPoster } from '../../components/relief/ReliefVisual';
+import { Dialog } from '../../components/ui/dialog';
 import { Localized } from '../../locales/i18n';
 import { House, ClipboardList } from 'lucide-react';
 import { PageIntro } from '../../components/PageIntro';
 import { Button } from '../../components/ui/button';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { DataModeBanner } from '../../components/DataModeBanner';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -27,6 +31,7 @@ function rememberedShelter(userId?: string) {
 }
 
 export function ShelterOverviewPage() {
+  const { t } = useTranslation();
   const { user, isDemoSession } = useAuth();
   const useMock = shouldUseMockData(isDemoSession);
   const [shelterId, setShelterId] = useState(user?.shelterId || rememberedShelter(user?.userId));
@@ -160,14 +165,9 @@ export function ShelterOverviewPage() {
         <Button asChild variant="outline"><Link
           to={`/shelter/requests${selectedShelter ? `?shelterId=${encodeURIComponent(selectedShelter)}` : ''}`}
         >
-          View requests
+          {t('View requests')}
         </Link></Button>
       } />
-
-      <div className="flex flex-wrap gap-2">
-        <Button asChild><a href="#new-request">Request supplies</a></Button>
-        <Button asChild variant="outline"><a href="#confirm-delivery">Confirm a delivery</a></Button>
-      </div>
 
       {!useMock && (
         <div className="space-y-3">
@@ -195,20 +195,28 @@ export function ShelterOverviewPage() {
           </select>
         </label>
       )}
+      <div className="work-grid">
+      <div className="space-y-4">
       <div id="confirm-delivery" className="scroll-mt-4">
-      <ShelterReceipts key={receiptRefresh} demo={useMock} actorId={user?.userId ?? ''}
+      <ShelterReceipts key={`${selectedShelter}:${receiptRefresh}`} demo={useMock} actorId={user?.userId ?? ''}
         shelterId={selectedShelter} onConfirmed={loadRequests} />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-5">
+        <section className="paper-panel p-4 sm:p-5">
+          <SectionTitle title="Shelter requests" />
+          {loading && <p role="status" className="mt-3 text-sm">{t('Loading requests…')}</p>}
+          {!loading && requests.length === 0 && <p className="mt-3 text-sm text-muted-foreground">{t('No shelter requests yet.')}</p>}
+          <div className="mt-3 grid gap-3">{requests.map((request) => <SupplyRequestCard key={request.requestId} request={request} />)}</div>
+        </section>
+      </div>
+      <aside className="work-rail">
+        <div className="overflow-hidden rounded-3xl bg-sky"><ReliefPoster stage="deliver" decorative className="aspect-[1.9]" /></div>
         <form
           id="new-request"
           onSubmit={handleSubmit}
-          className="lg:col-span-2 rounded-2xl border border-border bg-card p-6 shadow-sm space-y-4"
+          className="paper-panel scroll-mt-4 space-y-4 p-4 sm:p-5"
         >
-          <h2 className="text-lg font-bold text-foreground">
-            Request supplies
-          </h2>
+          <SectionTitle title="Request supplies" />
 
           <div>
             <label htmlFor="shelter-field-1" className="block text-xs font-medium text-foreground">
@@ -227,7 +235,7 @@ export function ShelterOverviewPage() {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label htmlFor="shelter-field-2" className="block text-xs font-medium text-foreground">
-                Quantity Needed
+                {t('Quantity needed')}
               </label>
               <input id="shelter-field-2"
                 type="number"
@@ -259,7 +267,7 @@ export function ShelterOverviewPage() {
 
           <div>
             <label htmlFor="shelter-field-4" className="block text-xs font-medium text-foreground">
-              Operational Notes
+              {t('Notes (optional)')}
             </label>
             <textarea id="shelter-field-4"
               rows={3}
@@ -283,7 +291,7 @@ export function ShelterOverviewPage() {
 
           {!useMock && !user?.shelterId && (
             <label className="block text-sm">
-              Registered shelter ID
+              {t('Registered shelter ID')}
               <input className="ml-2 rounded border px-2 py-1" required value={shelterId}
                 onChange={(event) => setShelterId(event.target.value)} />
             </label>
@@ -293,70 +301,42 @@ export function ShelterOverviewPage() {
             disabled={submitting}
             className="w-full rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary/90 disabled:opacity-60"
           >
-            {submitting ? 'Submitting...' : 'Send request'}
+            {t(submitting ? 'Sending request…' : 'Send request')}
           </Button>
         </form>
-
-        <section className="lg:col-span-3 rounded-2xl border border-border bg-card p-6 shadow-sm">
-          <h2 className="text-lg font-bold text-foreground">
-            <Localized text="Shelter requests" />
-          </h2>
-          {loading ? (
-            <p className="mt-4 text-sm text-muted-foreground">Loading requests...</p>
-          ) : requests.length === 0 ? (
-            <p className="mt-4 text-sm text-muted-foreground">
-              No shelter requests yet.
-            </p>
-          ) : (
-            <ul className="mt-4 space-y-3">
-              {requests.map((req) => {
-                const outstanding = Math.max(
-                  0,
-                  req.quantity - req.allocatedQuantity - req.deliveredQuantity,
-                );
-                return (
-                  <li
-                    key={req.requestId}
-                    className="rounded-lg border border-slate-200 p-4 hover:border-input"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <Link
-                        to={`/shelter/requests/${req.requestId}`}
-                        className="font-mono text-sm font-semibold text-foreground hover:underline"
-                      >
-                        {req.requestId} · {req.items?.map((item) => `${item.requestedQuantity}× ${item.itemType}`).join(', ') ?? `${req.quantity}× ${req.itemType}`}
-                      </Link>
-                      <div className="flex items-center gap-2">
-                        <StatusBadge value={req.urgency} />
-                        <StatusBadge value={req.status} />
-                      </div>
-                    </div>
-                    <div className="mt-2 flex flex-wrap gap-4 text-xs text-muted-foreground">
-                      <span>Set aside: {req.allocatedQuantity}</span>
-                      <span>Delivered: {req.deliveredQuantity}</span>
-                      {req.allocatedQuantity > 0 && (req.status === 'CANCELLED' || req.allocatedQuantity + req.deliveredQuantity > req.quantity) &&
-                        <span className="font-medium text-amber-800">Dispatch reallocation pending</span>}
-                      <span className="font-semibold text-foreground">
-                        Still needed: {outstanding}
-                      </span>
-                    </div>
-                    {req.notes && (
-                      <p className="mt-1.5 text-xs text-muted-foreground">
-                        {req.notes}
-                      </p>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
+      </aside>
       </div>
     </div>
   );
 }
 
+function SupplyRequestCard({ request }: { request: ShelterRequest }) {
+  const { t } = useTranslation();
+  const contents = request.items?.map((item) => `${item.requestedQuantity} × ${t(item.itemType)}`).join(' · ') ?? `${request.quantity} × ${t(request.itemType)}`;
+  return (
+    <Link to={`/shelter/requests/${request.requestId}`} className="block rounded-2xl border border-border bg-card p-4 transition-colors hover:border-primary">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-lg font-semibold">{contents}</h3>
+        <div className="flex flex-wrap gap-1"><StatusBadge value={request.urgency} /><StatusBadge value={request.status} /></div>
+      </div>
+      <p className="my-2 text-xs text-muted-foreground">{request.requestId}</p>
+      <StatStrip values={[...requestCounts(request)]} />
+      {request.emergencyReason && <p className="mt-2 text-sm">{request.emergencyReason}</p>}
+    </Link>
+  );
+}
+
+function requestCounts(request: ShelterRequest) {
+  return [
+    { label: 'Requested', value: request.quantity, tone: 'sky' },
+    { label: 'Set aside', value: request.allocatedQuantity, tone: 'accent' },
+    { label: 'Received', value: request.deliveredQuantity, tone: 'mint' },
+    { label: 'Still needed', value: request.status === 'CANCELLED' ? 0 : Math.max(0, request.quantity - request.allocatedQuantity - request.deliveredQuantity), tone: 'clay' },
+  ] as const;
+}
+
 export function ShelterRequestsPage() {
+  const { t } = useTranslation();
   const { user, isDemoSession } = useAuth();
   const useMock = shouldUseMockData(isDemoSession);
   const [search] = useSearchParams();
@@ -438,63 +418,20 @@ export function ShelterRequestsPage() {
         </div>
       )}
 
-      <div tabIndex={0} role="region" aria-label="Supply requests table" className="overflow-x-auto rounded-2xl border border-border bg-card shadow-sm">
-        {loading ? (
-          <p className="p-6 text-sm text-muted-foreground">Loading requests...</p>
-        ) : filtered.length === 0 ? (
-          <p className="p-6 text-sm text-muted-foreground">
-            No matching requests found.
-          </p>
-        ) : (
-          <table className="w-full min-w-[34rem] divide-y divide-slate-200 text-sm">
-            <thead className="bg-muted/50 text-left text-xs font-semibold text-muted-foreground">
-              <tr>
-                <th className="px-4 py-3">Request ID</th>
-                <th className="px-4 py-3"><Localized text="Item" /></th>
-                <th className="px-4 py-3">Requested</th>
-                <th className="px-4 py-3">Set aside</th>
-                <th className="px-4 py-3"><Localized text="Delivered" /></th>
-                <th className="px-4 py-3"><Localized text="Urgency" /></th>
-                <th className="px-4 py-3"><Localized text="Status" /></th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {filtered.map((req) => (
-                <tr key={req.requestId} className="hover:bg-muted/50">
-                  <td className="px-4 py-3 font-mono text-xs font-semibold">
-                    <Link
-                      to={`/shelter/requests/${req.requestId}`}
-                      className="text-amber-700 hover:underline"
-                    >
-                      {req.requestId}
-                    </Link>
-                  </td>
-                  <td className="px-4 py-3">{req.items?.map((item) => item.itemType).join(', ') ?? req.itemType}</td>
-                  <td className="px-4 py-3 font-semibold">{req.quantity}</td>
-                  <td className="px-4 py-3 text-sky-700">
-                    {req.allocatedQuantity}
-                  </td>
-                  <td className="px-4 py-3 text-emerald-700">
-                    {req.deliveredQuantity}
-                  </td>
-                  <td className="px-4 py-3">
-                    <StatusBadge value={req.urgency} />
-                  </td>
-                  <td className="px-4 py-3">
-                    <StatusBadge value={req.status} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      {loading && <p role="status">{t('Loading requests…')}</p>}
+      {!loading && filtered.length === 0 && <p className="paper-panel p-4">{t('No matching requests found.')}</p>}
+      <div className="grid gap-3 min-[1200px]:grid-cols-2">{filtered.map((request) => <SupplyRequestCard key={request.requestId} request={request} />)}</div>
     </div>
   );
 }
 
 export function ShelterRequestDetailPage() {
   const { id } = useParams();
+  return <ShelterRequestEditor key={id} id={id} />;
+}
+
+function ShelterRequestEditor({ id }: { id?: string }) {
+  const { t } = useTranslation();
   const { user, isDemoSession } = useAuth();
   const useMock = shouldUseMockData(isDemoSession);
 
@@ -507,6 +444,8 @@ export function ShelterRequestDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [realtimeVersion, setRealtimeVersion] = useState(0);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const editing = useRef(false);
 
   const ctx = {
     useMock,
@@ -516,26 +455,32 @@ export function ShelterRequestDetailPage() {
 
   useEffect(() => {
     if (!id) return;
-    setLoading(true);
+    let active = true;
     getRequestById(id, {
       useMock,
       actorId: user?.userId,
       actorName: user?.name,
     })
       .then((found) => {
+        if (!active) return;
+        setError(null);
         setRequest(found);
-        setQuantity(found.quantity);
-        setUrgency(found.urgency);
-        setNotes(found.notes || '');
+        if (!editing.current) {
+          setQuantity(found.quantity);
+          setUrgency(found.urgency);
+          setNotes(found.notes || '');
+        }
       })
       .catch((err) => {
+        if (!active) return;
         setError(
           err instanceof ApiClientError
             ? `[${err.code}] ${err.message}`
             : 'Unable to load request.',
         );
       })
-      .finally(() => setLoading(false));
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, [id, useMock, user?.name, user?.userId, realtimeVersion]);
 
   useRealtimeRefresh(() => setRealtimeVersion((version) => version + 1), [
@@ -554,6 +499,7 @@ export function ShelterRequestDetailPage() {
         { quantity, urgency, notes: notes.trim() || undefined },
         ctx,
       );
+      editing.current = false;
       setRequest(updated);
       setNotice('Request updated. Unpicked allocations will adjust accordingly.');
     } catch (err) {
@@ -574,7 +520,9 @@ export function ShelterRequestDetailPage() {
     setNotice(null);
     try {
       const cancelled = await cancelShelterRequest(id, ctx);
+      editing.current = false;
       setRequest(cancelled);
+      setConfirmCancel(false);
       setNotice('Request cancelled.');
     } catch (err) {
       setError(
@@ -598,71 +546,40 @@ export function ShelterRequestDetailPage() {
         ← Back to Supply Requests
       </Link>
 
-      {loading ? (
-        <div className="rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground">
-          Loading request {id}...
-        </div>
-      ) : !request ? (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-800">
-          {error || 'Request not found.'}
-        </div>
-      ) : (
-        <>
-          <PageIntro title="Request details" description="Check what has arrived and update what you still need." icon={ClipboardList} />
-          <div className="grid gap-6 md:grid-cols-2">
-          <section className="rounded-2xl border border-border bg-card p-6 shadow-sm space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-mono text-sm">{request.requestId}</h2>
-              <div className="flex items-center gap-2">
-                <StatusBadge value={request.urgency} />
-                <StatusBadge value={request.status} />
-              </div>
-            </div>
-
-            <dl className="grid grid-cols-2 gap-3 text-xs">
-              <div>
-                <dt className="text-muted-foreground"><Localized text="Shelter" /></dt>
-                <dd className="font-medium text-foreground">
-                  {request.shelterName || request.shelterId}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Item Type</dt>
-                <dd className="font-medium text-foreground">
-                  {request.items?.map((item) => `${item.requestedQuantity}× ${item.itemType}`).join(', ') ?? request.itemType}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Set aside</dt>
-                <dd className="font-medium text-sky-700">
-                  {request.allocatedQuantity}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground"><Localized text="Delivered" /></dt>
-                <dd className="font-medium text-emerald-700">
-                  {request.deliveredQuantity}
-                </dd>
-              </div>
-            </dl>
-
-            {(request.items?.length ?? 1) > 1 && (
-              <p className="text-xs text-muted-foreground">Quantity editing is available for single-item requests.</p>
-            )}
+      <PageIntro title="Request details" description="Check what has arrived and update what you still need." icon={ClipboardList} />
+      {loading ? <p role="status">{t('Loading requests…')}</p> : !request ? <p role="alert" className="paper-panel p-4">{error || t('Request not found.')}</p> : (
+        <div className="work-grid">
+          <section className="paper-panel space-y-4 p-5">
+            <SectionTitle title="Request progress" action={<StatusBadge value={request.status} />} />
+            <p className="text-sm text-muted-foreground">{request.shelterName || request.shelterId} · {request.requestId}</p>
+            <StatStrip values={[...requestCounts(request)]} />
+            {request.items && request.items.length > 1 && <ul className="divide-y divide-border">
+              {request.items.map((item) => <li key={item.itemType} className="py-3">
+                <h3 className="mb-2 font-semibold">{t(item.itemType)}</h3>
+                <StatStrip values={[
+                  { label: 'Requested', value: item.requestedQuantity, tone: 'sky' },
+                  { label: 'Set aside', value: item.allocatedQuantity, tone: 'accent' },
+                  { label: 'Received', value: item.fulfilledQuantity },
+                  { label: 'Still needed', value: request.status === 'CANCELLED' ? 0 : Math.max(0, item.requestedQuantity - item.allocatedQuantity - item.fulfilledQuantity), tone: 'clay' },
+                ]} />
+              </li>)}
+            </ul>}
+            {request.notes && <p>{request.notes}</p>}
+            {(request.items?.length ?? 1) > 1 && <p className="text-sm text-muted-foreground">{t('Quantity editing is available for single-item requests.')}</p>}
           </section>
-
           <form
             onSubmit={handleUpdate}
-            className="rounded-2xl border border-border bg-card p-6 shadow-sm space-y-4"
+            onChange={() => { editing.current = true; }}
+            className="paper-panel work-rail space-y-4 p-5"
           >
             <h2 className="text-lg font-bold text-foreground">
-              Adjust Requirement
+              {t('Edit request')}
             </h2>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label htmlFor="shelter-field-5" className="block text-xs font-medium text-foreground">
-                  Updated Quantity
+                  {t('Updated quantity')}
                 </label>
                 <input id="shelter-field-5"
                   type="number"
@@ -717,22 +634,28 @@ export function ShelterRequestDetailPage() {
               <Button variant="outline"
                 type="button"
                 disabled={saving || request.status === 'CANCELLED'}
-                onClick={() => void handleCancel()}
+                onClick={() => setConfirmCancel(true)}
                 className="rounded-lg border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
               >
-                Cancel Request
+                {t('Cancel request')}
               </Button>
               <Button
                 type="submit"
                 disabled={saving || request.status === 'CANCELLED'}
                 className="rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white hover:bg-primary/90 disabled:opacity-50"
               >
-                {saving ? 'Saving...' : 'Save Changes'}
+                {t(saving ? 'Saving…' : 'Save changes')}
               </Button>
             </div>
           </form>
-          </div>
-        </>
+          <Dialog open={confirmCancel} busy={saving} onClose={() => setConfirmCancel(false)} title={t('Cancel this request?')} description={t('The team will stop sending new supplies for this request.')}>
+            {error && <p role="alert" className="mb-3 rounded-xl bg-clay p-2">{error}</p>}
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button type="button" variant="outline" disabled={saving} onClick={() => setConfirmCancel(false)}>{t('Keep request')}</Button>
+              <Button type="button" variant="destructive" disabled={saving} onClick={() => void handleCancel()}>{t('Cancel request')}</Button>
+            </div>
+          </Dialog>
+        </div>
       )}
     </div>
   );
