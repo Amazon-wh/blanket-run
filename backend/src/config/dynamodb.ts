@@ -71,6 +71,27 @@ export const KeyBuilder = {
   qrToken: (qrTokenId: string) => ({ PK: `QRTOKEN#${qrTokenId}`, SK: 'META' }),
   reservation: (reservationId: string) => ({ PK: `RESERVATION#${reservationId}`, SK: 'META' }),
   delivery: (deliveryId: string) => ({ PK: `DELIVERY#${deliveryId}`, SK: 'META' }),
+  connection: (connectionId: string) => ({ PK: `CONNECTION#${connectionId}`, SK: 'METADATA' }),
+  roomMembership: (room: string, connectionId: string) => ({
+    PK: `ROOM#${room}`,
+    SK: `CONNECTION#${connectionId}`,
+  }),
+  eventIdempotency: (eventId: string, consumer: string) => ({
+    PK: `IDEMPOTENCY#EVENT#${eventId}`,
+    SK: `CONSUMER#${consumer}`,
+  }),
+  heatmapCell: (geohash: string) => ({
+    PK: `HEATMAP#CELL#${geohash}`,
+    SK: 'SUMMARY',
+  }),
+  heatmapContribution: (geohash: string, eventId: string, consumer: string) => ({
+    PK: `HEATMAP#CELL#${geohash}`,
+    SK: `CONTRIBUTION#${consumer}#${eventId}`,
+  }),
+  notification: (userId: string, isoTimestamp: string, eventId: string) => ({
+    PK: `NOTIFICATION#${userId}`,
+    SK: `EVENT#${isoTimestamp}#${eventId}`,
+  }),
 } as const;
 
 let docClientInstance: DynamoDBDocumentClient | undefined;
