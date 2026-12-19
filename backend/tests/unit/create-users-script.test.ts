@@ -1,10 +1,22 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 const SCRIPT_PATH = resolve(__dirname, '../../../infrastructure/scripts/create-users.sh');
+const WINDOWS_GIT_BASH = process.platform === 'win32'
+  ? [
+      join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Git', 'bin', 'bash.exe'),
+      join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Git', 'usr', 'bin', 'bash.exe'),
+    ].find(existsSync)
+  : undefined;
+const BASH = WINDOWS_GIT_BASH ?? 'bash';
+const BASH_DIR = WINDOWS_GIT_BASH ? dirname(WINDOWS_GIT_BASH) : undefined;
+
+function testPath(mockBinDir: string): string {
+  return [mockBinDir, BASH_DIR, process.env.PATH].filter(Boolean).join(delimiter);
+}
 
 function setupMockAws(options: {
   hasCustomCenterId: boolean;
@@ -79,10 +91,10 @@ describe('Cognito create-users.sh provisioning script', () => {
     let stderr = '';
     let status = 0;
     try {
-      execFileSync('bash', [SCRIPT_PATH], {
+      execFileSync(BASH, [SCRIPT_PATH], {
         env: {
           ...process.env,
-          PATH: `${mock.binDir}:${process.env.PATH}`,
+          PATH: testPath(mock.binDir),
           USER_POOL_ID: 'ap-south-1_testPool',
           DEV_PASSWORD: 'TempPassword123!',
         },
@@ -107,10 +119,10 @@ describe('Cognito create-users.sh provisioning script', () => {
     });
     cleanups.push(mock.cleanup);
 
-    const stdout = execFileSync('bash', [SCRIPT_PATH], {
+    const stdout = execFileSync(BASH, [SCRIPT_PATH], {
       env: {
         ...process.env,
-        PATH: `${mock.binDir}:${process.env.PATH}`,
+        PATH: testPath(mock.binDir),
         USER_POOL_ID: 'ap-south-1_testPool',
         DEV_PASSWORD: 'TempPassword123!',
         CENTRE_OPERATOR_CENTER_ID: 'C102',
@@ -139,10 +151,10 @@ describe('Cognito create-users.sh provisioning script', () => {
     let stderr = '';
     let status = 0;
     try {
-      execFileSync('bash', [SCRIPT_PATH], {
+      execFileSync(BASH, [SCRIPT_PATH], {
         env: {
           ...process.env,
-          PATH: `${mock.binDir}:${process.env.PATH}`,
+          PATH: testPath(mock.binDir),
           USER_POOL_ID: 'ap-south-1_testPool',
           DEV_PASSWORD: 'TempPassword123!',
           CENTRE_OPERATOR_CENTER_ID: 'invalid space',

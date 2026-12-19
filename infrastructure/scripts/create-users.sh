@@ -15,8 +15,14 @@ command -v aws >/dev/null 2>&1 || {
   echo "ERROR: aws CLI is required." >&2
   exit 1
 }
-command -v python3 >/dev/null 2>&1 || {
-  echo "ERROR: python3 is required." >&2
+python_bin="${PYTHON_BIN:-python3}"
+if [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* ]] && command -v python >/dev/null 2>&1; then
+  # Windows commonly installs `python.exe` but provides a broken `python3.exe`
+  # Microsoft Store alias. Prefer the installed interpreter under Git Bash.
+  python_bin="${PYTHON_BIN:-python}"
+fi
+command -v "$python_bin" >/dev/null 2>&1 || {
+  echo "ERROR: $python_bin is required." >&2
   exit 1
 }
 
@@ -66,7 +72,7 @@ for pair in donor:DONOR centre:CENTRE_OPERATOR shelter:SHELTER_OPERATOR voluntee
     action_label="created"
   fi
 
-  python3 - "$USER_POOL_ID" "$email" "$password_request_file" <<'PY'
+  "$python_bin" - "$USER_POOL_ID" "$email" "$password_request_file" <<'PY'
 import json
 import os
 import sys
