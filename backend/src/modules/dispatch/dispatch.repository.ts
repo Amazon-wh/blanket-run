@@ -18,6 +18,10 @@ export const dispatchKeys = {
   allocation: (requestId: string, deliveryId: string) => ({
     PK: KeyBuilder.requestLookup(requestId).PK, SK: `ALLOCATION#${deliveryId}`,
   }),
+  allocationHistory: (requestId: string, allocatedAt: string, deliveryId: string) => ({
+    PK: KeyBuilder.requestLookup(requestId).PK,
+    SK: `ALLOCATION_HISTORY#${allocatedAt}#${deliveryId}`,
+  }),
   volunteerLock: (id: string) => ({ PK: KeyBuilder.volunteer(id).PK, SK: 'ACTIVE_DELIVERY' }),
   operatorTask: (userId: string, deliveryId: string) => ({ PK: KeyBuilder.user(userId).PK, SK: `RECEIPT#${deliveryId}` }),
   replay: (actorId: string, operation: string, key: string) => ({

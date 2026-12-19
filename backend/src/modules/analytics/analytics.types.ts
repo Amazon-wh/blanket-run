@@ -13,7 +13,15 @@ export interface AnalyticsSnapshot {
   medianDeliveryTimeMinutes: number | null;
   completionRate: number;
   unfulfilledDemand: Array<{ itemType: ItemType; quantity: number }>;
-  demandIntelligence: Array<{ itemType: ItemType; outstanding: number; available: number; estimatedDaysRemaining: number | null }>;
+  demandIntelligence: Array<{
+    itemType: ItemType;
+    outstanding: number;
+    available: number;
+    incomingConfirmed: number;
+    averageDailyConsumption: number;
+    estimatedDaysRemaining: number;
+    urgencyBand: 'CRITICAL' | 'HIGH' | 'NORMAL';
+  }>;
   generatedAt: string;
 }
 

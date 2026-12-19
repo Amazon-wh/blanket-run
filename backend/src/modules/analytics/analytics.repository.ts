@@ -75,6 +75,13 @@ export class AnalyticsRepository {
     });
   }
 
+  listAllocationHistory(requestId: string) {
+    return queryAll(this.db, {
+      KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+      ExpressionAttributeValues: { ':pk': `REQUEST#${requestId}`, ':prefix': 'ALLOCATION_HISTORY#' },
+    });
+  }
+
   async getDelivery(deliveryId: string) {
     return this.db.getItem<Record<string, unknown>>(KeyBuilder.delivery(deliveryId));
   }

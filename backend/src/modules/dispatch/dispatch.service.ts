@@ -179,6 +179,9 @@ export class DispatchService {
       this.repo.reservation(record),
       this.repo.delivery(delivery),
       this.repo.put(dispatchKeys.allocation(request.requestId, id), { deliveryId: id, createdAt: now }),
+      this.repo.put(dispatchKeys.allocationHistory(request.requestId, now, id), {
+        deliveryId: id, createdAt: now,
+      }),
       this.repo.put(dispatchKeys.volunteerLock(volunteerId), { deliveryId: id }),
       this.repo.put(KeyBuilder.volunteerTask(volunteerId, id), { deliveryId: id }),
       this.repo.movement(record, 'RESERVED', record.quantity, user.userId, 'Reservation created', now),

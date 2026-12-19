@@ -148,6 +148,9 @@ export class AdminDispatchService {
           this.repo.request(destination, delivery.itemType, delivery.remainingQuantity, 0, now),
           this.repo.delete(dispatchKeys.allocation(request.requestId, delivery.deliveryId)),
           this.repo.put(dispatchKeys.allocation(destination.requestId, delivery.deliveryId), { deliveryId: delivery.deliveryId, createdAt: now }),
+          this.repo.put(dispatchKeys.allocationHistory(destination.requestId, now, delivery.deliveryId), {
+            deliveryId: delivery.deliveryId, createdAt: now,
+          }),
           this.repo.audit(destination.requestId, user.userId, 'REDIRECTED_IN', input.reason, now, {
             deliveryId: delivery.deliveryId, fromRequestId: request.requestId, quantity: delivery.remainingQuantity,
           }),

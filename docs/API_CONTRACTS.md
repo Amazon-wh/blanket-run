@@ -375,7 +375,13 @@ Admin-only paginated history of dispatch overrides, redirects, demand changes, a
 
 ### `GET /admin/analytics`
 - **Access:** `ADMIN`
-- **Response `200`:** Totals (`totalReceived`, `available`, `reserved`, `pickedUp`, `delivered`), open vs fulfilled request counts, median allocation & delivery times, completion rate, demand intelligence bands (`estimatedDaysRemaining`).
+- **Response `200`:** Totals (`totalReceived`, `available`, `reserved`, `pickedUp`, `delivered`), open vs fulfilled request counts, median allocation & delivery times, unfulfilled demand by item type, and completion rate.
+- **Completion rate:** Delivered units divided by units reserved, using committed stock-movement history. A reservation alone is not a completed delivery.
+- **Demand intelligence:** `estimatedDaysRemaining` uses the trailing 30 days of delivered movements and current available inventory plus remaining `IN_TRANSIT` quantities. Bands are `CRITICAL` (3 days or less), `HIGH` (more than 3 through 7 days), and `NORMAL` (more than 7 days). It is a rule-based estimate, not validated predictive performance.
+
+### `GET /admin/analytics/heatmap`
+- **Access:** `ADMIN`
+- **Response `200`:** Separate `supply` and `demand` arrays aggregated by geohash. Supply sums available stock at active centres; demand sums outstanding quantities for open requests at active shelters. The response contains geohashes and quantities only.
 
 ### `POST /admin/emergency`
 - **Access:** `ADMIN`
