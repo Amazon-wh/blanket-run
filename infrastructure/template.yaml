@@ -6,6 +6,16 @@ Parameters:
   FrontendOrigin:
     Type: String
     Default: http://localhost:5173
+  ApiThrottleRateLimit:
+    Type: Number
+    Default: 50
+    MinValue: 1
+    MaxValue: 10000
+  ApiThrottleBurstLimit:
+    Type: Number
+    Default: 100
+    MinValue: 1
+    MaxValue: 5000
 
 Globals:
   Function:
@@ -137,6 +147,13 @@ Resources:
   HttpApi:
     Type: AWS::Serverless::HttpApi
     Properties:
+      DefaultRouteSettings:
+        ThrottlingRateLimit: !Ref ApiThrottleRateLimit
+        ThrottlingBurstLimit: !Ref ApiThrottleBurstLimit
+      RouteSettings:
+        "GET /api/v1/health":
+          ThrottlingRateLimit: 20
+          ThrottlingBurstLimit: 50
       CorsConfiguration:
         AllowOrigins: [!Ref FrontendOrigin]
         AllowMethods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
@@ -157,6 +174,9 @@ Resources:
       BuildProperties:
         Format: cjs
         Target: es2022
+        Minify: true
+        Sourcemap: false
+        TreeShaking: true
         EntryPoints: [src/lambda.ts]
     Properties:
       CodeUri: ../backend/
@@ -227,6 +247,9 @@ Resources:
       BuildProperties:
         Format: cjs
         Target: es2022
+        Minify: true
+        Sourcemap: false
+        TreeShaking: true
         EntryPoints: [src/lambdas/expiry.ts]
     Properties:
       CodeUri: ../backend/
@@ -271,6 +294,9 @@ Resources:
       BuildProperties:
         Format: cjs
         Target: es2022
+        Minify: true
+        Sourcemap: false
+        TreeShaking: true
         EntryPoints: [src/lambdas/websocket.ts]
     Properties:
       CodeUri: ../backend/
@@ -338,6 +364,9 @@ Resources:
       BuildProperties:
         Format: cjs
         Target: es2022
+        Minify: true
+        Sourcemap: false
+        TreeShaking: true
         EntryPoints: [src/lambdas/streamProcessor.ts]
     Properties:
       CodeUri: ../backend/
@@ -380,6 +409,9 @@ Resources:
       BuildProperties:
         Format: cjs
         Target: es2022
+        Minify: true
+        Sourcemap: false
+        TreeShaking: true
         EntryPoints: [src/lambdas/eventProcessor.ts]
     Properties:
       CodeUri: ../backend/

@@ -1,5 +1,6 @@
-import type { EventBridgeEvent } from 'aws-lambda';
+import type { Context, EventBridgeEvent } from 'aws-lambda';
 import { logger } from '../utils/logger';
+import { runWithRequestContext } from '../utils/requestContext';
 import { HeatmapProcessor } from '../modules/events/events.heatmap';
 import { NotificationProcessor } from '../modules/events/events.notifications';
 import type { DomainEventDetail } from '../modules/events/events.types';
@@ -16,7 +17,16 @@ export function createEventProcessorHandler(options?: {
 
   return async (
     event: EventBridgeEvent<string, DomainEventDetail>,
+    context?: Context,
   ): Promise<{ heatmap: unknown; notifications: unknown }> => {
+    return runWithRequestContext(
+      {
+        awsRequestId: context?.awsRequestId,
+        requestId: event.id,
+        route: 'eventbridge:domain',
+        method: 'EVENT',
+      },
+      async () => {
     const detail = event.detail;
     if (!detail || !detail.eventId || !detail.event) {
       logger.warn('Ignored malformed EventBridge event', { id: event.id });
@@ -35,6 +45,8 @@ export function createEventProcessorHandler(options?: {
       heatmap: heatmapResult,
       notifications: notificationResult,
     };
+      },
+    );
   };
 }
 

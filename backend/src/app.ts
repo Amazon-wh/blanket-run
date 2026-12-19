@@ -15,6 +15,10 @@ export interface CreateAppOptions {
   tokenVerifier?: TokenVerifier;
   dynamoRepository?: DynamoRepository;
   uploadService?: DonationUploadService;
+  enableRateLimit?: boolean;
+  rateLimiter?: import('./middleware/rateLimit').DynamoRateLimiter;
+  checkReadiness?: () => Promise<void>;
+  readinessTimeoutMs?: number;
   /**
    * Hook intended solely for automated tests to mount temporary routes
    * for exercising middleware (e.g. authorize, validate, errorHandler)
@@ -66,6 +70,10 @@ export function createApp(options?: CreateAppOptions): Express {
       tokenVerifier: options?.tokenVerifier,
       dynamoRepository: options?.dynamoRepository,
       uploadService: options?.uploadService,
+      enableRateLimit: options?.enableRateLimit ?? env.NODE_ENV === 'production',
+      rateLimiter: options?.rateLimiter,
+      checkReadiness: options?.checkReadiness,
+      readinessTimeoutMs: options?.readinessTimeoutMs,
     }),
   );
 

@@ -1,4 +1,5 @@
 import { getEnv, type LogLevel } from '../config/env';
+import { getRequestContext } from './requestContext';
 
 const LOG_PRIORITY: Record<LogLevel, number> = {
   fatal: 60,
@@ -17,6 +18,9 @@ const REDACTED_KEYS = new Set([
   'refreshtoken',
   'password',
   'secret',
+  'apikey',
+  'x-api-key',
+  'privatekey',
   'aws_secret_access_key',
   'aws_session_token',
   'qrtokenid',
@@ -31,15 +35,26 @@ const REDACTED_KEYS = new Set([
   'jwttoken',
 ]);
 
+function sanitizeString(value: string): string {
+  if (value.startsWith('Bearer ')) {
+    return 'Bearer [REDACTED]';
+  }
+  return value;
+}
+
 function sanitizeMeta(value: unknown, depth = 0): unknown {
   if (depth > 4 || value === null || value === undefined) {
     return value;
   }
+  if (value instanceof Error) {
+    return {
+      name: value.name,
+      message: sanitizeString(value.message),
+      ...(value.stack ? { stack: sanitizeString(value.stack) } : {}),
+    };
+  }
   if (typeof value === 'string') {
-    if (value.startsWith('Bearer ')) {
-      return 'Bearer [REDACTED]';
-    }
-    return value;
+    return sanitizeString(value);
   }
   if (Array.isArray(value)) {
     return value.map((item) => sanitizeMeta(item, depth + 1));
@@ -56,6 +71,14 @@ function sanitizeMeta(value: unknown, depth = 0): unknown {
     return out;
   }
   return value;
+}
+
+function getLogEnvironment(): string {
+  try {
+    return getEnv().NODE_ENV;
+  } catch {
+    return process.env.NODE_ENV ?? 'development';
+  }
 }
 
 function shouldLog(level: Exclude<LogLevel, 'silent'>): boolean {
@@ -76,11 +99,17 @@ function writeLog(
     return;
   }
 
+  const ctx = getRequestContext();
   const entry: Record<string, unknown> = {
     timestamp: new Date().toISOString(),
-    level,
-    service: 'blanket-run-backend',
+    level: level.toUpperCase(),
     message,
+    service: 'blanket-run-backend',
+    environment: getLogEnvironment(),
+    ...(ctx?.awsRequestId ? { awsRequestId: ctx.awsRequestId } : {}),
+    ...(ctx?.requestId ? { requestId: ctx.requestId } : {}),
+    ...(ctx?.route ? { route: ctx.route } : {}),
+    ...(ctx?.method ? { method: ctx.method } : {}),
   };
 
   if (meta && Object.keys(meta).length > 0) {

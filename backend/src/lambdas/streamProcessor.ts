@@ -1,5 +1,6 @@
-import type { DynamoDBBatchResponse, DynamoDBStreamEvent } from 'aws-lambda';
+import type { Context, DynamoDBBatchResponse, DynamoDBStreamEvent } from 'aws-lambda';
 import { logger } from '../utils/logger';
+import { runWithRequestContext } from '../utils/requestContext';
 import {
   mapStreamRecordToDomainEvent,
   publishDomainEvents,
@@ -11,7 +12,17 @@ export function createStreamProcessorHandler(options?: {
   eventBusName?: string;
   eventBridgeClient?: EventBridgeClientLike;
 }) {
-  return async (event: DynamoDBStreamEvent): Promise<DynamoDBBatchResponse> => {
+  return async (
+    event: DynamoDBStreamEvent,
+    context?: Context,
+  ): Promise<DynamoDBBatchResponse> => {
+    return runWithRequestContext(
+      {
+        awsRequestId: context?.awsRequestId,
+        route: 'stream:dynamodb',
+        method: 'STREAM',
+      },
+      async () => {
     const batchItemFailures: DynamoDBBatchResponse['batchItemFailures'] = [];
     const mapped: Array<{ seq?: string; detail: DomainEventDetail }> = [];
 
@@ -73,6 +84,8 @@ export function createStreamProcessorHandler(options?: {
     }
 
     return { batchItemFailures };
+      },
+    );
   };
 }
 
