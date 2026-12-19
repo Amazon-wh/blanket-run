@@ -13,6 +13,7 @@ import { encodeGeohash } from '../../utils/geohash';
 import { decodeCursor, encodeCursor } from '../../utils/pagination';
 import { isOpenForAllocation, statusFromRequestTotals } from './request-status';
 import { SheltersRepository } from './shelters.repository';
+import { emitRealtime, resourceRooms } from '../realtime/realtime.events';
 import type {
   CancelRequestInput,
   CreateRequestInput,
@@ -93,6 +94,10 @@ export class SheltersService {
       throw error;
     }
 
+    emitRealtime('shelter.updated', resourceRooms({ shelterId: profile.shelterId }), {
+      shelterId: profile.shelterId, status: profile.status,
+    });
+
     return profile;
   }
 
@@ -156,6 +161,10 @@ export class SheltersService {
       }
       throw error;
     }
+
+    emitRealtime('request.created', resourceRooms({ shelterId }), {
+      requestId, shelterId, status: record.status,
+    });
 
     return record;
   }
@@ -328,6 +337,10 @@ export class SheltersService {
       throw error;
     }
 
+    emitRealtime('request.updated', resourceRooms({ shelterId: existing.shelterId }), {
+      requestId, shelterId: existing.shelterId, status,
+    });
+
     return {
       ...existing,
       status,
@@ -387,6 +400,10 @@ export class SheltersService {
       }
       throw error;
     }
+
+    emitRealtime('request.updated', resourceRooms({ shelterId: existing.shelterId }), {
+      requestId, shelterId: existing.shelterId, status: 'CANCELLED',
+    });
 
     return {
       ...existing,

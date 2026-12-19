@@ -5,6 +5,7 @@ import type { AuthenticatedUser, ItemType, StockMovementType } from '../../types
 import { ApiError } from '../../utils/ApiError';
 import { decodeCursor, encodeCursor } from '../../utils/pagination';
 import { InventoryRepository } from './inventory.repository';
+import { emitRealtime, resourceRooms } from '../realtime/realtime.events';
 import type {
   AddStockInput,
   CentreProfile,
@@ -191,6 +192,10 @@ export class InventoryService {
       }
       throw error;
     }
+
+    emitRealtime('inventory.updated', resourceRooms({ centerId }), {
+      centerId, itemType: input.itemType, movementType, quantity: input.quantity,
+    });
 
     const inventory = await this.repo.getCentreInventory(centerId);
     for (const item of inventory) {
