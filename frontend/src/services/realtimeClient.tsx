@@ -1,14 +1,19 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { getValidCognitoIdToken } from './cognitoAuth';
+import {
+  expandRealtimeEventTypes,
+  parseRealtimeMessage,
+  shouldTriggerRefresh,
+  type RealtimeMessage,
+} from './realtimeContract';
 
-export interface RealtimeMessage {
-  eventId: string;
-  timestamp: string;
-  version: number;
-  type: string;
-  data: Record<string, unknown>;
-}
+export {
+  expandRealtimeEventTypes,
+  parseRealtimeMessage,
+  shouldTriggerRefresh,
+  type RealtimeMessage,
+};
 
 const MESSAGE_EVENT = 'blanket-run:realtime';
 const RECONNECTED_EVENT = 'blanket-run:reconnected';
@@ -51,13 +56,9 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
         hasConnected = true;
       };
       socket.onmessage = ({ data }) => {
-        try {
-          const message = JSON.parse(String(data)) as RealtimeMessage;
-          if (typeof message.type === 'string' && typeof message.eventId === 'string') {
-            window.dispatchEvent(new CustomEvent<RealtimeMessage>(MESSAGE_EVENT, { detail: message }));
-          }
-        } catch {
-          // Ignore malformed server messages; the next state refresh remains authoritative.
+        const message = parseRealtimeMessage(String(data));
+        if (message) {
+          window.dispatchEvent(new CustomEvent<RealtimeMessage>(MESSAGE_EVENT, { detail: message }));
         }
       };
       socket.onclose = () => {
@@ -97,7 +98,7 @@ export function useRealtimeRefresh(onRefresh: () => void, eventTypes: readonly s
     const subscribed = new Set(eventKey.split('|').filter(Boolean));
     const handleMessage = (event: Event) => {
       const message = (event as CustomEvent<RealtimeMessage>).detail;
-      if (subscribed.has(message.type)) callback.current();
+      if (shouldTriggerRefresh(message, subscribed)) callback.current();
     };
     const handleReconnect = () => callback.current();
     window.addEventListener(MESSAGE_EVENT, handleMessage);
