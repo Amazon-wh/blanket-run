@@ -46,11 +46,13 @@ Verified via CloudFormation `describe-stacks`:
 
 ### Frontend (`frontend/.env`)
 
+The frontend connects to the shared `us-east-1` backend deployment (also configured in Amplify Gen 3 app `blanket--run` for `preview` and `production`):
+
 ```dotenv
-VITE_API_BASE_URL=https://8xxmp313pd.execute-api.ap-south-1.amazonaws.com/api/v1
-VITE_WS_URL=wss://bb1ic47i0h.execute-api.ap-south-1.amazonaws.com/dev
-VITE_COGNITO_USER_POOL_ID=ap-south-1_yVJ3IZL6h
-VITE_COGNITO_CLIENT_ID=6snqpokmcj871ft4f74s3k9fui
+VITE_API_BASE_URL=https://eag02e5xhi.execute-api.us-east-1.amazonaws.com/api/v1
+VITE_WS_URL=wss://awxmokme86.execute-api.us-east-1.amazonaws.com/dev
+VITE_COGNITO_USER_POOL_ID=us-east-1_Ko9Cr3qCY
+VITE_COGNITO_CLIENT_ID=rrmslmnqn8mjb2tbsrd5ec8ua
 ```
 
 Never place AWS access keys, secret keys, or session tokens in frontend environment variables.
