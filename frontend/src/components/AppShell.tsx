@@ -1,8 +1,9 @@
 import { useTranslation } from 'react-i18next';
 import { LanguageSelector, Localized } from '../locales/i18n';
 import { Activity, Boxes, ChevronDown, ClipboardList, Gift, House, LayoutGrid, LogOut, Map, Menu, RefreshCw, PackageCheck, QrCode, Truck, UserRound, type LucideIcon } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { AnimatePresence, m, useIsPresent, useReducedMotion } from 'framer-motion';
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Navigate, NavLink, matchPath, useLocation, useNavigate, useOutlet } from 'react-router-dom';
 import { ROLE_HOME_PATH, ROLE_LABELS, useAuth } from '../context/AuthContext';
 import { apiClient, getApiBaseUrl } from '../services/apiClient';
 import type { Role } from '../types/domain';
@@ -45,6 +46,91 @@ const NAV_BY_ROLE: Record<Role, NavItem[]> = {
     { to: '/admin/analytics', label: 'Reports', icon: Activity },
   ],
 };
+
+function WorkspaceNav({ items, mobileLabels, className }: {
+  items: NavItem[];
+  mobileLabels?: Record<string, string>;
+  className: string;
+}) {
+  const { t } = useTranslation();
+  const { pathname } = useLocation();
+  const nav = useRef<HTMLElement>(null);
+  const highlight = useRef<HTMLSpanElement>(null);
+  const active = items.find(({ to, end }) => matchPath({ path: to, end: Boolean(end) }, pathname))?.to;
+
+  useLayoutEffect(() => {
+    const container = nav.current!;
+    const indicator = highlight.current!;
+    const links = Array.from(container.querySelectorAll('a'));
+    const measure = () => {
+      const link = links.find((item) => item.getAttribute('aria-current') === 'page');
+      if (!link?.offsetWidth) {
+        indicator.removeAttribute('data-positioned');
+        return;
+      }
+      indicator.style.transform = `translate(${link.offsetLeft}px,${link.offsetTop}px)`;
+      indicator.style.width = `${link.offsetWidth}px`;
+      indicator.style.height = `${link.offsetHeight}px`;
+      indicator.getBoundingClientRect();
+      indicator.dataset.positioned = '';
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    [container, ...links].forEach((element) => observer.observe(element));
+    return () => observer.disconnect();
+  }, [active, items]);
+
+  return (
+    <nav ref={nav} aria-label={t('Dashboard navigation')} className={`workspace-nav ${className}`}>
+      <span ref={highlight} aria-hidden className="workspace-nav-highlight" />
+      {items.map(({ to, label, icon: Icon, end }) => (
+        <NavLink key={to} to={to} end={end} className={mobileLabels
+          ? 'relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1 text-center text-xs leading-tight font-bold text-muted-foreground hover:text-primary aria-[current=page]:text-primary'
+          : 'relative flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-bold text-muted-foreground hover:text-primary aria-[current=page]:text-primary-foreground'}>
+          <Icon className={mobileLabels ? 'size-[18px] shrink-0' : 'size-4'} aria-hidden />
+          <span className="wrap-anywhere">{t(mobileLabels?.[to] ?? label)}</span>
+        </NavLink>
+      ))}
+    </nav>
+  );
+}
+
+const pageMotion = {
+  enter: (direction: number) => ({ opacity: 0, x: direction * 14 }),
+  shown: { opacity: 1, x: 0 },
+  exit: (direction: number) => ({ opacity: 0, x: -direction * 10 }),
+};
+
+function WorkspacePage({ children, direction }: { children: ReactNode; direction: number }) {
+  const present = useIsPresent();
+  return (
+    <m.div inert={!present} custom={direction} variants={pageMotion} initial="enter" animate="shown" exit="exit"
+      transition={{ duration: 0.16, ease: 'easeOut' }}>
+      {children}
+    </m.div>
+  );
+}
+
+function WorkspaceOutlet({ items }: { items: NavItem[] }) {
+  const { t } = useTranslation();
+  const { pathname } = useLocation();
+  const outlet = useOutlet();
+  const reduced = useReducedMotion();
+  const index = items.findIndex(({ to, end }) => matchPath({ path: to, end: Boolean(end) }, pathname));
+  const previous = useRef({ pathname, index, direction: 0 });
+  const direction = previous.current.pathname === pathname ? previous.current.direction
+    : index < 0 || previous.current.index < 0 ? 0 : Math.sign(index - previous.current.index);
+  useLayoutEffect(() => { previous.current = { pathname, index, direction }; }, [pathname, index, direction]);
+
+  const content = <Suspense fallback={<p role="status">{t('Loading page…')}</p>}>{outlet}</Suspense>;
+  if (reduced) return content;
+
+  return (
+    <AnimatePresence initial={false} mode="wait" custom={direction}>
+      <WorkspacePage key={pathname} direction={direction}>{content}</WorkspacePage>
+    </AnimatePresence>
+  );
+}
 
 function ConnectionDetails() {
   const { t } = useTranslation();
@@ -154,17 +240,11 @@ export function AppShell() {
               <div className="mt-5 border-t border-border pt-5"><ConnectionDetails /></div>
             </Sheet>
           </div>
-          <nav aria-label={t('Dashboard navigation')} className="hidden flex-wrap gap-1 border-t border-border/70 px-3 py-1.5 lg:flex">
-            {destinations.map(({ to, label, icon: Icon, end }) => (
-              <NavLink key={to} to={to} end={end} className="flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-bold text-muted-foreground hover:bg-muted aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground">
-                <Icon className="size-4" aria-hidden /> {t(label)}
-              </NavLink>
-            ))}
-          </nav>
+          <WorkspaceNav items={destinations} className="relative hidden flex-wrap gap-1 border-t border-border/70 px-3 py-1.5 lg:flex" />
         </div>
       </header>
       <main id="workspace-main" tabIndex={-1} className="workspace-content mx-auto w-full max-w-app flex-1 px-4 py-5 outline-none sm:px-6 sm:py-7">
-        <Outlet />
+        <WorkspaceOutlet items={destinations} />
       </main>
       <footer className="mt-10 border-t border-border bg-card sm:mt-16 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0">
         <div className="mx-auto max-w-app px-4 py-5 sm:px-6 sm:py-6">
@@ -176,14 +256,8 @@ export function AppShell() {
           </div>
         </div>
       </footer>
-      <nav aria-label={t('Dashboard navigation')} className="workspace-bottom-nav app-navbar fixed inset-x-3 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-lg gap-0.5 p-1 lg:hidden">
-        {bottomNav.map(({ to, label, icon: Icon, end }) => (
-          <NavLink key={to} to={to} end={end} className="flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1 text-center text-xs leading-tight font-bold text-muted-foreground hover:bg-muted aria-[current=page]:bg-mint aria-[current=page]:text-primary">
-            <Icon className="size-[18px] shrink-0" aria-hidden />
-            <span className="wrap-anywhere">{t(mobileLabels[to] ?? label)}</span>
-          </NavLink>
-        ))}
-      </nav>
+      <WorkspaceNav items={bottomNav} mobileLabels={mobileLabels}
+        className="workspace-bottom-nav app-navbar fixed inset-x-3 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-lg gap-0.5 p-1 lg:hidden" />
     </div>
   );
 }

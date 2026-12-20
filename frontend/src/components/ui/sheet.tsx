@@ -17,8 +17,8 @@ export function Sheet({ open, onOpenChange, trigger, title, children, footer }: 
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-foreground/40 backdrop-blur-[2px] motion-safe:data-[state=open]:animate-[fade-in_160ms_ease-out]" />
-        <Dialog.Content aria-describedby={undefined} className="workspace-controls fixed inset-y-0 right-0 z-50 flex w-[min(24rem,100vw)] flex-col border-l border-border bg-card shadow-xl motion-safe:data-[state=open]:animate-[sheet-in_220ms_ease-out]">
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-foreground/40 backdrop-blur-[2px] motion-safe:data-[state=open]:animate-[fade-in_160ms_ease-out] motion-safe:data-[state=closed]:animate-[fade-out_140ms_ease-in_both]" />
+        <Dialog.Content aria-describedby={undefined} className="workspace-controls fixed inset-y-0 right-0 z-50 flex w-[min(24rem,100vw)] flex-col border-l border-border bg-card shadow-xl motion-safe:data-[state=open]:animate-[sheet-in_220ms_ease-out] motion-safe:data-[state=closed]:animate-[sheet-out_170ms_ease-in_both]">
           <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-5 py-3">
             <Dialog.Title className="text-lg font-bold">{title}</Dialog.Title>
             <Dialog.Close data-slot="button" data-icon-only="true" className={buttonVariants({ variant: 'ghost' })} aria-label={t('Close menu')}><X aria-hidden /></Dialog.Close>

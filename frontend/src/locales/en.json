@@ -449,5 +449,6 @@
   "Preferences": "Preferences",
   "Checking connection…": "Checking connection…",
   "Connected": "Connected",
-  "Could not connect": "Could not connect"
+  "Could not connect": "Could not connect",
+  "Loading page…": "Loading page…"
 }

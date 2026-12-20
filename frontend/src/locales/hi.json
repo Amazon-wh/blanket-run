@@ -449,5 +449,6 @@
   "Preferences": "प्राथमिकताएँ",
   "Checking connection…": "कनेक्शन की जाँच हो रही है…",
   "Connected": "कनेक्शन सक्रिय है",
-  "Could not connect": "कनेक्शन नहीं हो सका"
+  "Could not connect": "कनेक्शन नहीं हो सका",
+  "Loading page…": "पेज लोड हो रहा है…"
 }
