@@ -15,6 +15,8 @@ oversight into one application.
 
 **Live app:** [Open Aashray](https://blanket-run-7d20vp.amplify.app)
 
+**Demo video:** [Watch the Aashray demo](https://youtu.be/I_Y-TFouXuU?si=Z175dkau4dY82SDc)
+
 ## Table of contents
 
 -   [Problem](#problem)
