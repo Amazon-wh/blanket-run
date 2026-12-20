@@ -7,7 +7,7 @@ import { Brand } from '../../components/Brand';
 import { ReliefPoster, ReliefVisual, type ReliefStage } from '../../components/relief/ReliefVisual';
 import { Button } from '../../components/ui/button';
 import { cn } from '../../components/ui/cn';
-import { ROLE_HOME_PATH, useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/AuthContext';
 import { LanguageSelector } from '../../locales/i18n';
 
 const steps = [
@@ -69,8 +69,6 @@ export function HomePage() {
       stageHold.remaining = Math.max(0, stageHold.remaining - (performance.now() - started));
     };
   }, [playing, selection.request, settledRequest]);
-  const accountLink = user ? ROLE_HOME_PATH[user.role] : '/login';
-  const accountLabel = user ? 'Open dashboard' : 'Sign in';
 
   return (
     <>
@@ -80,8 +78,8 @@ export function HomePage() {
           <Brand />
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <a href="#how-it-works" className="hidden min-h-11 items-center rounded-lg px-2 text-sm font-bold hover:text-primary md:inline-flex">{t('How it works')}</a>
-            <LanguageSelector />
-            {!isCheckingAuth && <Button asChild variant="outline"><Link to={accountLink}>{t(accountLabel)} <ArrowUpRight aria-hidden /></Link></Button>}
+            <LanguageSelector iconOnly />
+            {!isCheckingAuth && !user && <Button asChild variant="outline"><Link to="/login">{t('Sign in')} <ArrowUpRight aria-hidden /></Link></Button>}
           </div>
         </nav>
       </header>
@@ -175,7 +173,29 @@ export function HomePage() {
           </div>
         </section>
       </main>
-      <footer className="mx-auto max-w-app px-4 pb-8 sm:px-6"><Brand /></footer>
+      <footer className="border-t border-border bg-card">
+        <div className="mx-auto max-w-app px-4 sm:px-6">
+          <div className="grid gap-5 py-7 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-8 sm:py-9">
+            <div className="space-y-2">
+              <Brand />
+              <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">
+                {t('Aashray gets donated blankets and jackets to shelters that need them.')}
+              </p>
+            </div>
+            <nav aria-label={t('Footer navigation')} className="flex flex-wrap gap-x-5 gap-y-1">
+              <a href="#how-it-works" className="inline-flex min-h-11 items-center rounded-sm text-sm font-semibold text-primary underline-offset-4 hover:underline">
+                {t('How it works')}
+              </a>
+              <Link to="/login#demo" className="inline-flex min-h-11 items-center gap-1.5 rounded-sm text-sm font-semibold text-primary underline-offset-4 hover:underline">
+                {t('Explore the demo')} <ArrowUpRight className="size-4" aria-hidden />
+              </Link>
+            </nav>
+          </div>
+          <p className="border-t border-border py-4 text-sm text-muted-foreground">
+            {t('Built for the Winter Hacks Hackathon')}
+          </p>
+        </div>
+      </footer>
     </>
   );
 }
