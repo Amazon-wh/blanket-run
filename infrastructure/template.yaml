@@ -216,6 +216,9 @@ Resources:
               Action: [geo-routes:CalculateRoutes, geo-routes:CalculateRouteMatrix, geo-routes:OptimizeWaypoints]
               Resource: !Sub arn:${AWS::Partition}:geo-routes:${AWS::Region}::provider/default
             - Effect: Allow
+              Action: geo-places:Geocode
+              Resource: !Sub arn:${AWS::Partition}:geo-places:${AWS::Region}::provider/default
+            - Effect: Allow
               Action: execute-api:ManageConnections
               Resource: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${WebSocketApi}/dev/POST/@connections/*
       Events:
@@ -424,6 +427,7 @@ Resources:
         Variables:
           NODE_ENV: production
           DYNAMODB_TABLE: !Ref Table
+          UPLOAD_BUCKET: !Ref UploadBucket
           COGNITO_USER_POOL_ID: !Ref UserPool
           COGNITO_CLIENT_ID: !Ref UserPoolClient
           FRONTEND_ORIGIN: !Join [",", !Ref FrontendOrigin]
@@ -439,6 +443,14 @@ Resources:
                 - dynamodb:Query
                 - dynamodb:TransactWriteItems
               Resource: !GetAtt Table.Arn
+            - Effect: Allow
+              Action: s3:GetObject
+              Resource: !Sub ${UploadBucket.Arn}/donations/*
+            - Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource:
+                - !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/apac.amazon.nova-lite-v1:0
+                - !Sub arn:${AWS::Partition}:bedrock:*::foundation-model/amazon.nova-lite-v1:0
             - Effect: Allow
               Action: execute-api:ManageConnections
               Resource: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${WebSocketApi}/dev/POST/@connections/*

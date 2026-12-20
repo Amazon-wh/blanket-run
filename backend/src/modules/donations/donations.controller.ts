@@ -3,11 +3,17 @@ import { ApiError } from '../../utils/ApiError';
 import type { DonationsService } from './donations.service';
 import type {
   CreateDonationInput,
+  DonationRecord,
   UpdateDonationStatusInput,
   VerifyDonationInput,
 } from './donations.types';
 import { DonationUploadService } from './uploads.service';
 import type { CreateUploadUrlInput } from './uploads.types';
+
+function donationResponse(donation: DonationRecord) {
+  const { photoOverview, photoOverviewLanguage, ...response } = donation;
+  return response;
+}
 
 export class DonationsController {
   private readonly service: DonationsService;
@@ -38,7 +44,7 @@ export class DonationsController {
     const donation = await this.service.createDonation(req.user, input);
     res.status(201).json({
       success: true,
-      data: donation,
+      data: donationResponse(donation),
     });
   };
 
@@ -50,7 +56,7 @@ export class DonationsController {
     const result = await this.service.listMyDonations(req.user, query.limit, query.cursor);
     res.status(200).json({
       success: true,
-      data: result.items,
+      data: result.items.map(donationResponse),
       ...(result.nextCursor ? { nextCursor: result.nextCursor } : {}),
     });
   };
@@ -63,7 +69,7 @@ export class DonationsController {
     const donation = await this.service.getDonationById(req.user, id);
     res.status(200).json({
       success: true,
-      data: donation,
+      data: donationResponse(donation),
     });
   };
 
@@ -76,7 +82,7 @@ export class DonationsController {
     const result = await this.service.verifyDonation(req.user, id, input);
     res.status(200).json({
       success: true,
-      data: result,
+      data: { ...result, donation: donationResponse(result.donation) },
     });
   };
 
@@ -89,7 +95,7 @@ export class DonationsController {
     const donation = await this.service.updateDonationStatus(req.user, id, input);
     res.status(200).json({
       success: true,
-      data: donation,
+      data: donationResponse(donation),
     });
   };
 }

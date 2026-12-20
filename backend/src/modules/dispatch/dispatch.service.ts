@@ -4,6 +4,7 @@ import type { AuthenticatedUser } from '../../types/common.types';
 import { nextTimestamp } from '../../utils/timestamps';
 import { ApiError } from '../../utils/ApiError';
 import { haversineDistanceKm } from '../../utils/geo';
+import { generateOpaqueQrTokenId } from '../bundles/bundles.service';
 import type { BundleRecord, QrTokenPointerRecord } from '../bundles/bundles.types';
 import type { CentreProfile, CentreStockItem } from '../inventory/inventory.types';
 import { isOpenForAllocation } from '../shelters/request-status';
@@ -151,7 +152,7 @@ export class DispatchService {
       expiresAt: new Date(Date.parse(now) + PICKUP_WINDOW_MS).toISOString(),
     };
     const delivery: Delivery = { ...record, status: 'ASSIGNED', deliveredQuantity: 0, remainingQuantity: record.quantity };
-    const qrTokenId = randomUUID();
+    const qrTokenId = generateOpaqueQrTokenId();
     const bundleWrites = bundle ? [this.repo.bundleStatus(bundle.bundleId, 'AVAILABLE', 'RESERVED', record, now)] : [
       this.repo.put(KeyBuilder.bundle(record.bundleId), {
         entityType: 'BUNDLE', bundleId: record.bundleId, centerId: record.centerId, itemType: record.itemType,

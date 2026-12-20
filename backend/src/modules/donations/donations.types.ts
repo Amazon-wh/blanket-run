@@ -17,13 +17,21 @@ export interface DonationPhotoRef {
   contentType?: string;
 }
 
+export interface DonationOverview {
+  summary: string;
+  language: 'en' | 'hi';
+}
+
 export interface DonationRecord {
   donationId: string;
   donorId: string;
   items: DonationItem[];
   fulfilmentMethod: FulfilmentMethod;
   pickupLocation?: GeoPoint;
+  pickupLabel?: string;
   photos?: DonationPhotoRef[];
+  photoOverview?: DonationOverview;
+  photoOverviewLanguage?: DonationOverview['language'];
   notes?: string;
   status: DonationStatus;
   centerId?: string;
@@ -40,7 +48,9 @@ export interface CreateDonationInput {
   items: DonationItem[];
   fulfilmentMethod: FulfilmentMethod;
   pickupLocation?: GeoPoint;
-  photos?: DonationPhotoRef[];
+  pickupLabel?: string;
+  photos: DonationPhotoRef[];
+  photoOverviewLanguage?: DonationOverview['language'];
   notes?: string;
 }
 

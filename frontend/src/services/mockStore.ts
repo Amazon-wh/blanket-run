@@ -24,6 +24,11 @@ import type {
   VolunteerProfile,
 } from '../types/domain';
 
+function generateDemoQrTokenId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  return `brq_${btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_')}`;
+}
+
 const STORAGE_KEY = 'blanket_run_phase1_mock_state_v1';
 
 interface MockState {
@@ -397,6 +402,7 @@ export const mockStore = {
     donorName: string,
     payload: CreateDonationPayload,
   ): Donation {
+    if (!payload.photoKeys.length) throw new ApiClientError('Attach at least one donation photo', 400, 'VALIDATION_ERROR');
     const state = readState();
     const now = new Date().toISOString();
     const donationId = randomId('D');
@@ -408,6 +414,14 @@ export const mockStore = {
       items: payload.items,
       fulfilmentMethod: payload.fulfilmentMethod,
       pickupLocation: payload.pickupLocation,
+      pickupLabel: payload.pickupLabel,
+      photoOverview: {
+        summary: payload.photoOverviewLanguage === 'hi'
+          ? 'नमूना समीक्षा: तस्वीरों में घिसाव, दाग या फटने के निशान देखें। संग्रह केंद्र सामान की वास्तविक स्थिति जाँचेगा।'
+          : 'Sample review: look for wear, stains, or tears in the photos. The collection centre will confirm the condition in person.',
+        language: payload.photoOverviewLanguage ?? 'en',
+        sample: true,
+      },
       photoKeys: payload.photoKeys,
       notes: payload.notes,
       status:
@@ -608,7 +622,7 @@ export const mockStore = {
       itemType: payload.itemType,
       quantity: payload.quantity,
       status: 'AVAILABLE',
-      qrTokenId: `br-qr-${Math.random().toString(36).slice(2, 12)}`,
+      qrTokenId: generateDemoQrTokenId(),
       createdAt: now,
       updatedAt: now,
     };
@@ -750,7 +764,7 @@ export const mockStore = {
     if (!offer.bundleId) {
       state.bundles.unshift({
         bundleId: randomId('B'), centerId: offer.centerId, itemType: offer.itemType, quantity: offer.quantity,
-        status: 'RESERVED', qrTokenId: crypto.randomUUID(), createdAt: now, updatedAt: now,
+        status: 'RESERVED', qrTokenId: generateDemoQrTokenId(), createdAt: now, updatedAt: now,
       });
     }
     const task: Delivery = {
@@ -786,6 +800,8 @@ export const mockStore = {
   updateReservation(id: string, actorId: string, operation: 'confirm' | 'cancel'): void {
     const state = dispatchState();
     const task = getTask(state, id, actorId);
+    if (operation === 'cancel' && task.status === 'CANCELLED') return;
+    if (operation === 'confirm' && task.status === 'PICKUP_PENDING') return;
     if (!unpicked(task)) throw new ApiClientError('This reservation is no longer active.', 409, 'STATE_CONFLICT');
     const now = new Date().toISOString();
     if (operation === 'confirm') {

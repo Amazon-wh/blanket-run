@@ -49,18 +49,26 @@ function buildJourney() {
   box(1.94, 0.08, 1.36, amber, 0, 0.04, 0, parcel);
   const sideFlaps: Group[] = [];
   const endFlaps: Group[] = [];
+  const rimY = 0.81;
+  const flapThickness = 0.045;
   for (const side of [-1, 1]) {
-    box(0.085, 0.78, 1.36, '#d69747', side * 0.93, 0.42, 0, parcel);
-    box(1.94, 0.78, 0.085, '#e7ab5e', 0, 0.42, side * 0.64, parcel);
+    const sideX = side * 0.93;
+    const endZ = side * 0.64;
+    box(0.085, 0.78, 1.36, '#d69747', sideX, 0.42, 0, parcel);
+    box(1.94, 0.78, 0.085, '#e7ab5e', 0, 0.42, endZ, parcel);
+
     const sideFlap = new Group();
-    sideFlap.position.set(side * 0.95, 0.81, 0);
+    sideFlap.position.set(sideX, rimY, 0);
     parcel.add(sideFlap);
-    box(0.52, 0.05, 1.34, '#edba74', -side * 0.26, 0, 0, sideFlap);
+    box(0.53, flapThickness, 1.33, '#edba74', -side * 0.25, 0, 0, sideFlap);
     sideFlaps.push(sideFlap);
+
     const endFlap = new Group();
-    endFlap.position.set(0, 0.85, side * 0.67);
+    endFlap.position.set(0, rimY, endZ);
     parcel.add(endFlap);
-    box(1.91, 0.05, 0.67, '#e5a856', 0, 0, -side * 0.335, endFlap);
+    // The fold bridges the rim and the upper layer of flaps when the box closes.
+    box(1.91, 0.075, 0.065, '#d69747', 0, 0.02, 0, endFlap);
+    box(1.91, flapThickness, 0.64, '#e5a856', 0, flapThickness, -side * 0.31, endFlap);
     endFlaps.push(endFlap);
   }
   box(0.47, 0.25, 0.025, '#fff0cf', 0, 0.48, 0.685, parcel);
@@ -73,20 +81,21 @@ function buildJourney() {
   box(0.6, 0.39, 1.54, '#a7d3d6', 1.31, 1.19, 0, truck);
   box(0.06, 0.16, 1.12, cream, 1.75, 0.55, 0, truck);
   box(2.28, 0.12, 1.55, '#ebba72', -0.59, 0.59, 0, truck);
-  box(2.28, 1.33, 0.1, '#e7ad58', -0.59, 1.32, -0.75, truck);
   box(0.11, 1.33, 1.5, '#d1954c', 0.5, 1.32, 0, truck);
-  const cargoCover = new Group();
-  cargoCover.position.set(0, 2.03, -0.75);
-  truck.add(cargoCover);
-  box(2.37, 0.13, 1.63, '#f3c985', -0.59, 0, 0.75, cargoCover);
-  box(2.29, 1.31, 0.1, '#f4bc6a', -0.59, -0.71, 1.5, cargoCover);
+  box(2.37, 0.13, 1.63, '#f3c985', -0.59, 2.03, 0, truck);
   const doors: Group[] = [];
+  const rearX = -1.74;
+  const cargoSide = 0.75;
   for (const side of [-1, 1]) {
+    box(2.28, 1.33, 0.1, side < 0 ? '#e7ad58' : '#f4bc6a', -0.59, 1.32, side * cargoSide, truck);
     const door = new Group();
-    door.position.set(-1.75, 0.65, side * 0.75);
+    door.position.set(rearX, 0.65, side * cargoSide);
     truck.add(door);
-    box(0.09, 1.35, 0.73, '#dba057', 0, 0.67, -side * 0.365, door);
-    box(0.125, 0.095, 0.15, cream, -0.04, 0.6, -side * 0.57, door);
+    box(0.09, 1.33, 0.735, '#dba057', 0, 0.665, -side * 0.36, door);
+    box(0.05, 0.095, 0.12, cream, -0.056, 0.6, -side * 0.57, door);
+    for (const height of [0.22, 1.11]) {
+      mesh(new CylinderGeometry(0.047, 0.047, 0.14, 12), '#a26c40', 0, height, 0, door);
+    }
     doors.push(door);
     for (const x of [-1.02, 1.05]) {
       mesh(new CylinderGeometry(0.31, 0.31, 0.18, 24), ink, x, 0.30, side * 0.79, truck).rotation.x = Math.PI / 2;
@@ -111,25 +120,23 @@ function buildJourney() {
     const nextStack = ease(reset, 0.60, 1);
     const boxArrival = ease(packing, 0, 0.25);
     const boxScale = MathUtils.lerp(1, 0.56, ease(loading, 0.08, 0.40));
-    const closed = ease(packing, 0.76, 1);
-    const openAngle = 2.28 * (1 - closed);
+    const sideOpenAngle = 2.05 * (1 - ease(packing, 0.76, 0.93));
+    const endOpenAngle = 2.05 * (1 - ease(packing, 0.84, 1));
 
     parcel.position.set(
       MathUtils.lerp(3.3, 0.9, boxArrival) - 1.95 * packMovement + 1.80 * loadMovement + 6.8 * truckDeparture,
-      0.61 * ease(loading, 0.12, 0.31) + 0.20 * Math.sin(Math.PI * loadMovement),
+      0.65 * ease(loading, 0.12, 0.31) + 0.20 * Math.sin(Math.PI * loadMovement),
       0,
     );
     parcel.visible = progress > 0.005 && reset < 0.72;
     parcel.scale.setScalar(boxScale);
-    sideFlaps.forEach((flap, index) => { flap.rotation.z = (index ? -1 : 1) * openAngle; });
-    endFlaps.forEach((flap, index) => { flap.rotation.x = (index ? 1 : -1) * openAngle; });
+    sideFlaps.forEach((flap, index) => { flap.rotation.z = (index ? -1 : 1) * sideOpenAngle; });
+    endFlaps.forEach((flap, index) => { flap.rotation.x = (index ? 1 : -1) * endOpenAngle; });
 
     truck.position.x = 1.35 + 5.6 * (1 - truckArrival) + 6.8 * truckDeparture;
     truck.visible = loading > 0 && reset < 0.78;
     const doorsOpen = ease(loading, 0.06, 0.30) * (1 - ease(loading, 0.79, 1));
-    doors.forEach((door, index) => { door.rotation.y = (index ? 1 : -1) * doorsOpen * 1.95; });
-    // The cargo cover hinges up so the box is visible as it enters.
-    cargoCover.rotation.x = -0.78 * doorsOpen;
+    doors.forEach((door, index) => { door.rotation.y = (index ? 1 : -1) * doorsOpen * 2.3; });
 
     blankets.forEach((fold, index) => {
       // Pick up the upper layers first and lay them into the parcel from bottom to top.

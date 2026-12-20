@@ -1,9 +1,11 @@
 import type { TransactWriteCommandInput } from '@aws-sdk/lib-dynamodb';
 import { DYNAMODB_INDEXES, DynamoRepository, KeyBuilder } from '../../config/dynamodb';
 import type { DonationStatus } from '../../types/common.types';
-import type { DonationItem, DonationRecord } from './donations.types';
+import type { DonationItem, DonationOverview, DonationRecord } from './donations.types';
 
 type TransactItem = NonNullable<TransactWriteCommandInput['TransactItems']>[number];
+
+const overviewKey = (donationId: string) => ({ ...KeyBuilder.donation(donationId), SK: 'PHOTO_OVERVIEW' });
 
 function mapDonationRecord(item: Record<string, unknown>): DonationRecord {
   return {
@@ -12,6 +14,9 @@ function mapDonationRecord(item: Record<string, unknown>): DonationRecord {
     items: (item.items as DonationItem[]) ?? [],
     fulfilmentMethod: item.fulfilmentMethod as DonationRecord['fulfilmentMethod'],
     ...(item.pickupLocation ? { pickupLocation: item.pickupLocation as DonationRecord['pickupLocation'] } : {}),
+    ...(typeof item.pickupLabel === 'string' ? { pickupLabel: item.pickupLabel } : {}),
+    ...(item.photoOverviewLanguage === 'hi' ? { photoOverviewLanguage: 'hi' as const } : {}),
+    ...(item.photoOverview ? { photoOverview: item.photoOverview as DonationRecord['photoOverview'] } : {}),
     ...(item.photos ? { photos: item.photos as DonationRecord['photos'] } : {}),
     ...(typeof item.notes === 'string' ? { notes: item.notes } : {}),
     status: item.status as DonationStatus,
@@ -35,6 +40,17 @@ export class DonationsRepository {
 
   constructor(db = new DynamoRepository()) {
     this.db = db;
+  }
+
+  async storePhotoOverview(donationId: string, overview: DonationOverview) {
+    await this.db.putItem({ ...overviewKey(donationId), overview });
+  }
+
+  async getPhotoOverview(donationId: string) {
+    const item = await this.db.getItem<{ overview: DonationOverview }>(
+      overviewKey(donationId), { ConsistentRead: true },
+    );
+    return item?.overview;
   }
 
   async createDonation(
@@ -79,8 +95,8 @@ export class DonationsRepository {
     ]);
   }
 
-  async getDonationById(donationId: string): Promise<DonationRecord | null> {
-    const item = await this.db.getItem<Record<string, unknown>>(KeyBuilder.donation(donationId));
+  async getDonationById(donationId: string, consistentRead = false): Promise<DonationRecord | null> {
+    const item = await this.db.getItem<Record<string, unknown>>(KeyBuilder.donation(donationId), { ConsistentRead: consistentRead });
     if (!item) {
       return null;
     }

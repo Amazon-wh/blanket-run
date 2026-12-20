@@ -129,6 +129,18 @@
   }
 }
 
+.home-hero-highlight {
+  background: linear-gradient(#f5cf7290, #f5cf7290) left 86% / 100% .28em no-repeat;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  animation: home-highlight-in .46s .18s ease-out both;
+}
+
+@keyframes home-highlight-in {
+  from { background-size: 0 .28em; }
+  to { background-size: 100% .28em; }
+}
+
 .hero-snow { container-type: size; }
 
 .hero-snowflake {
@@ -150,7 +162,43 @@
 }
 
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes sheet-in { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes dialog-out { to { opacity: 0; transform: translateY(6px); } }
+@keyframes sheet-out { to { transform: translateX(100%); } }
+
+.workspace-nav-highlight {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: .75rem;
+  background: var(--primary);
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.workspace-bottom-nav .workspace-nav-highlight { background: var(--mint); }
+.workspace-nav-highlight[data-positioned] {
+  visibility: visible;
+  transition: transform 200ms ease-out, width 200ms ease-out, height 200ms ease-out;
+}
+
+@supports (interpolate-size: allow-keywords) and selector(details::details-content) {
+  :is(.workspace-content, .workspace-controls) details::details-content {
+    interpolate-size: allow-keywords;
+    block-size: 0;
+    opacity: 0;
+    overflow: clip;
+    transition: block-size 180ms ease, opacity 150ms ease, content-visibility 180ms allow-discrete;
+  }
+
+  :is(.workspace-content, .workspace-controls) details[open]::details-content {
+    block-size: auto;
+    opacity: 1;
+  }
+}
+
+@keyframes sheet-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
 
 @media (width < 64rem) {
   html:has(.workspace-bottom-nav) {
@@ -159,6 +207,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .home-hero-highlight { animation: none; }
   .hero-snow { display: none; }
   *, *::before, *::after {
     scroll-behavior: auto !important;

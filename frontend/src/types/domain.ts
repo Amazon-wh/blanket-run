@@ -51,6 +51,12 @@ export interface DonationEvent {
   notes?: string;
 }
 
+export interface DonationPhotoOverview {
+  summary: string;
+  language: 'en' | 'hi';
+  sample?: boolean;
+}
+
 export interface Donation {
   donationId: string;
   donorId: string;
@@ -60,7 +66,9 @@ export interface Donation {
   verifiedItems?: DonationItem[];
   fulfilmentMethod: FulfilmentMethod;
   pickupLocation?: GeoPoint;
+  pickupLabel?: string;
   photoKeys?: string[];
+  photoOverview?: DonationPhotoOverview;
   notes?: string;
   status: DonationStatus;
   events?: DonationEvent[];
@@ -84,7 +92,9 @@ export interface CreateDonationPayload {
   items: DonationItem[];
   fulfilmentMethod: FulfilmentMethod;
   pickupLocation?: GeoPoint;
-  photoKeys?: string[];
+  pickupLabel?: string;
+  photoKeys: string[];
+  photoOverviewLanguage?: DonationPhotoOverview['language'];
   notes?: string;
 }
 

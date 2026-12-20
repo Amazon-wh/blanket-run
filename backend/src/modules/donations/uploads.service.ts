@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  GetObjectCommand,
   PutObjectCommand,
   PutObjectTaggingCommand,
   S3ServiceException,
@@ -86,6 +87,32 @@ export class DonationUploadService {
       throw ApiError.serviceUnavailable('Donation photo upload service is not configured');
     }
     return bucket;
+  }
+
+  async createReadLink(objectKey: string): Promise<string> {
+    return getSignedUrl(this.s3Client ?? getS3Client(), new GetObjectCommand({
+      Bucket: this.resolveBucket(), Key: objectKey, ResponseCacheControl: 'private, no-store',
+    }), { expiresIn: 300 });
+  }
+
+  async readOverviewImage(objectKey: string): Promise<{ bytes: Uint8Array; format: 'jpeg' | 'png' | 'webp' }> {
+    const maxBytes = 3_500_000;
+    try {
+      const image = await (this.s3Client ?? getS3Client()).send(new GetObjectCommand({
+        Bucket: this.resolveBucket(), Key: objectKey, Range: `bytes=0-${maxBytes}`,
+      }), { abortSignal: AbortSignal.timeout(4000) });
+      const format = image.ContentType === 'image/jpeg' ? 'jpeg'
+        : image.ContentType === 'image/png' ? 'png'
+        : image.ContentType === 'image/webp' ? 'webp' : null;
+      if (format && image.Body && image.ContentLength && image.ContentLength <= maxBytes) {
+        const bytes = await image.Body.transformToByteArray();
+        return { bytes, format };
+      }
+      await image.Body?.transformToWebStream().cancel();
+    } catch (error) {
+      if (!isS3NotFoundError(error)) throw ApiError.serviceUnavailable('Could not read the uploaded photo');
+    }
+    throw ApiError.badRequest('Attach a complete JPEG, PNG or WebP photo before requesting an overview');
   }
 
   async createUploadUrl(

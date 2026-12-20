@@ -1,3 +1,4 @@
+import { DonationPhotos } from '../../components/DonationPhotos';
 import { useTranslation } from 'react-i18next';
 import { SectionTitle, StatStrip } from '../../components/Workflow';
 import { WorkflowSticker } from '../../components/WorkflowSticker';
@@ -278,6 +279,7 @@ export function CentreOverviewPage() {
           title={`Check donation ${verifying.donationId}`}
           description={`Count the items you can accept at ${centerId} before adding them to stock.`}>
           <div className="space-y-4">
+            <DonationPhotos donation={verifying} useMock={useMock} staff />
             {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-900">{error}</p>}
             <div className="space-y-2.5">
               <div className="grid grid-cols-3 gap-3 px-2 text-sm font-bold"><span>{t('Item')}</span><span>{t('Offered')}</span><span>{t('Accepted')}</span></div>
@@ -795,9 +797,9 @@ export function CentreBundlesPage() {
           {bundles.filter((bundle) => bundle.bundleId !== freshBundle?.bundleId).map((bundle) => (
             <div
               key={bundle.bundleId}
-              className="paper-panel p-4 flex flex-wrap items-start justify-between gap-4"
+              className="paper-panel grid grid-cols-[minmax(0,1fr)_7rem] items-start gap-3 p-4"
             >
-              <div className="space-y-1.5">
+              <div className="min-w-0 space-y-1.5 wrap-anywhere">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-mono text-sm font-semibold text-foreground">
                     {bundle.bundleId}
@@ -805,7 +807,7 @@ export function CentreBundlesPage() {
                   <StatusBadge value={bundle.status} />
                 </div>
                 <p className="text-sm font-medium text-slate-800">
-                  {bundle.quantity}× {bundle.itemType}
+                  {bundle.quantity} × {t(bundle.itemType)}
                 </p>
                 {bundle.donationId && (
                   <p className="text-xs text-muted-foreground">

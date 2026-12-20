@@ -10,11 +10,13 @@ import { DonationsController } from './donations.controller';
 import { DonationsRepository } from './donations.repository';
 import {
   createDonationSchema,
+  pickupSearchSchema,
   updateDonationStatusSchema,
   verifyDonationSchema,
 } from './donations.schemas';
 import { DonationsService } from './donations.service';
 import { createUploadUrlSchema } from './uploads.schemas';
+import { searchPickupLocations } from './pickup-search.service';
 import { DonationUploadService } from './uploads.service';
 
 export function createDonationsRouter(
@@ -44,6 +46,24 @@ export function createDonationsRouter(
     validate({ body: createDonationSchema }),
     asyncHandler(controller.createDonation),
   );
+
+  router.post('/pickup-search', authenticate(tokenVerifier), authorize('DONOR'),
+    validate({ body: pickupSearchSchema }), asyncHandler(async (req, res) => {
+      const { query, language } = req.body;
+      res.set('Cache-Control', 'no-store').json({ data: await searchPickupLocations(query, language) });
+    }));
+
+  router.get('/:id/photo-overview', authenticate(tokenVerifier), authorize('CENTRE_OPERATOR', 'ADMIN'),
+    validate({ params: idParamSchema }), asyncHandler(async (req, res) => {
+      res.set('Cache-Control', 'no-store').json({
+        data: await service.getStaffPhotoOverview(req.user!, String(req.params.id)),
+      });
+    }));
+
+  router.get('/:id/photos', authenticate(tokenVerifier), authorize('DONOR', 'CENTRE_OPERATOR', 'ADMIN'),
+    validate({ params: idParamSchema }), asyncHandler(async (req, res) => {
+      res.set('Cache-Control', 'no-store').json({ data: await service.getPhotoLinks(req.user!, String(req.params.id)) });
+    }));
 
   router.get(
     '/my',

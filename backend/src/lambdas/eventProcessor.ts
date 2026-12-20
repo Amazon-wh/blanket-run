@@ -4,12 +4,15 @@ import { runWithRequestContext } from '../utils/requestContext';
 import { HeatmapProcessor } from '../modules/events/events.heatmap';
 import { NotificationProcessor } from '../modules/events/events.notifications';
 import type { DomainEventDetail } from '../modules/events/events.types';
+import { DonationPhotoOverviewProcessor } from '../modules/donations/photo-overview.service';
 import { realtime } from '../modules/realtime/realtime.service';
 
 export function createEventProcessorHandler(options?: {
   heatmapProcessor?: HeatmapProcessor;
   notificationProcessor?: NotificationProcessor;
+  photoOverviewProcessor?: Pick<DonationPhotoOverviewProcessor, 'process'>;
 }) {
+  const photoOverview = options?.photoOverviewProcessor ?? new DonationPhotoOverviewProcessor();
   const heatmap = options?.heatmapProcessor ?? new HeatmapProcessor();
   const notifications =
     options?.notificationProcessor ??
@@ -39,6 +42,7 @@ export function createEventProcessorHandler(options?: {
     const [heatmapResult, notificationResult] = await Promise.all([
       heatmap.process(detail),
       notifications.process(detail),
+      photoOverview.process(detail),
     ]);
 
     return {

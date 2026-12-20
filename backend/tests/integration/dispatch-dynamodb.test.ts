@@ -99,7 +99,10 @@ describe.runIf(enabled)('Phase 2 transactions on DynamoDB Local', () => {
     const aToken = await auth('VOLUNTEER', a);
     const bToken = await auth('VOLUNTEER', b);
     const donation = await run().post(`${urls}/donations`).set('Authorization', donor)
-      .send({ items: [{ itemType: 'BLANKET', quantity: 6, condition: 'GOOD' }], fulfilmentMethod: 'DROP_OFF' }).expect(201);
+      .send({
+        items: [{ itemType: 'BLANKET', quantity: 6, condition: 'GOOD' }], fulfilmentMethod: 'DROP_OFF',
+        photos: [{ objectKey: 'donations/test-donor/blankets.jpg' }],
+      }).expect(201);
     await run().post(`${urls}/donations/${donation.body.data.donationId}/verify`).set('Authorization', centreOperator)
       .send({ centerId: input.centerId, acceptedItems: [{ itemType: 'BLANKET', quantity: 6, condition: 'GOOD' }] }).expect(200);
     const bundle = await run().post(`${urls}/bundles`).set('Authorization', centreOperator)
@@ -129,6 +132,8 @@ describe.runIf(enabled)('Phase 2 transactions on DynamoDB Local', () => {
     const scans = await Promise.all([1, 2].map(() => run().post(`${deliveryPath}/pickup`).set('Authorization', aToken).send({ qrTokenId })));
     expect(scans.map(({ status }) => status).sort()).toEqual([200, 409]);
     expect(scans.find(({ status }) => status === 409)?.body.error.code).toBe('ALREADY_SCANNED');
+    await run().post(`${urls}/reservations/${claim.reservationId}/cancel`).set('Authorization', aToken).expect(409);
+    expect(await stock(input.centerId)).toMatchObject({ available: 0, reserved: 0, pickedUp: 6 });
     const receipt = (token: string, key: string, deliveredQuantity: number, receiptId?: string, notes?: string) =>
       run().post(`${deliveryPath}/complete`).set('Authorization', token).set('Idempotency-Key', key)
         .send({ deliveredQuantity, receiptId, notes });
@@ -167,13 +172,27 @@ describe.runIf(enabled)('Phase 2 transactions on DynamoDB Local', () => {
     expect(attempts.find(({ status }) => status === 409)?.body.error.code).toBe('INSUFFICIENT_INVENTORY');
     const claim: Reservation = attempts.find(({ status }) => status === 201)?.body.data;
     const bundle = await db.getItem(KeyBuilder.bundle(claim.bundleId));
-    expect(bundle).toMatchObject({ status: 'RESERVED', quantity: 5 });
+    expect(bundle).toMatchObject({ status: 'RESERVED', quantity: 5, qrTokenId: expect.stringMatching(/^brq_[A-Za-z0-9_-]{32}$/) });
     await Promise.all([1, 2].map(() => dispatch.release(claim.reservationId, volunteer(claim.volunteerId))));
     expect(await stock(input.centerId)).toMatchObject({ totalReceived: 5, available: 5, bundledQuantity: 5, reserved: 0, pickedUp: 0 });
     expect(await dispatch.request(input.requestId)).toMatchObject({ status: 'OPEN', items: [{ allocatedQuantity: 0, outstandingQuantity: 5 }] });
     const rescued = await dispatch.claim(volunteer(a), { ...input, bundleId: claim.bundleId }, 'claim-packed');
     expect(rescued.bundleId).toBe(claim.bundleId);
     expect(await stock(input.centerId)).toMatchObject({ available: 0, bundledQuantity: 0, reserved: 5 });
+    await dispatch.confirm(volunteer(a), rescued.reservationId);
+    const [cancelled, pickedUp] = await Promise.all([
+      run().post(`${urls}/reservations/${rescued.reservationId}/cancel`).set('Authorization', tokens[0]),
+      run().post(`${urls}/deliveries/${rescued.deliveryId}/pickup`).set('Authorization', tokens[0])
+        .send({ qrTokenId: bundle?.qrTokenId }),
+    ]);
+    expect([cancelled.status, pickedUp.status].sort()).toEqual([200, 409]);
+    const cancelledFirst = cancelled.status === 200;
+    expect(await dispatch.delivery(rescued.deliveryId)).toMatchObject({
+      status: cancelledFirst ? 'CANCELLED' : 'IN_TRANSIT',
+    });
+    expect(await stock(input.centerId)).toMatchObject({
+      available: cancelledFirst ? 5 : 0, reserved: 0, pickedUp: cancelledFirst ? 0 : 5,
+    });
   }, 15000);
 
   it('serializes a pickup racing a scheduled release and ignores repeated expiry runs', async () => {
