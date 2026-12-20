@@ -236,9 +236,9 @@ export function DonorOverviewPage() {
   return (
     <div className="space-y-5">
       <PageIntro title="Give blankets or jackets" description="Tell us what you can give and how you want to hand it over." icon={Gift}
-        action={<Button asChild variant="outline"><Link to="/donor/donations"><Localized text="My donations" /></Link></Button>} />
-      <div className="work-grid">
-        <div className="paper-panel bg-accent/20 p-4 sm:p-6">
+        action={<Button asChild variant="outline"><Link to="/donor/donations"><ClipboardList aria-hidden /> <Localized text="My donations" /></Link></Button>} />
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(15rem,0.4fr)]">
+        <div className={`paper-panel bg-accent/20 p-4 sm:p-6 ${createdId ? 'lg:col-span-2' : ''}`}>
           {createdId ? (
             <div className="space-y-4">
               <span className="grid size-12 place-items-center rounded-full bg-mint"><Check aria-hidden /></span>
@@ -316,13 +316,13 @@ export function DonorOverviewPage() {
               </m.div>
               <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
                 {step > 0 && <Button type="button" variant="ghost" disabled={submitting || uploadingPhoto} onClick={() => goToStep(step - 1)}><ArrowLeft aria-hidden /> {t('Back')}</Button>}
-                <Button type="submit" disabled={submitting || uploadingPhoto}>{t(step < 2 ? 'Continue' : submitting ? 'Sending donation…' : 'Send donation')} <ArrowRight aria-hidden /></Button>
+                <Button type="submit" className="w-full sm:w-auto" disabled={submitting || uploadingPhoto}>{t(step < 2 ? 'Continue' : submitting ? 'Sending donation…' : 'Send donation')} <ArrowRight aria-hidden /></Button>
               </div>
             </form>
           )}
         </div>
-        <aside className="work-rail">
-          {!createdId && (
+        {!createdId && (
+          <aside>
             <WorkflowSticker variant="packing" title="Your packing label" icon={Package}>
               <dl className="divide-y divide-foreground/15 border-t border-dashed border-foreground/30 text-sm">
                 {(['BLANKET', 'JACKET'] as const).map((type) => (
@@ -341,20 +341,20 @@ export function DonorOverviewPage() {
                 </div>
               </dl>
             </WorkflowSticker>
-          )}
-          <section className="paper-panel p-4">
-            <SectionTitle title="Recent donations" description="Open a donation to check its pickup or drop-off instructions." />
-            {loadingList ? <p role="status" className="mt-3 text-sm">{t('Loading donations…')}</p> :
-              recentDonations.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">{t('Your donations will appear here.')}</p> :
-              <ul className="mt-2 divide-y divide-border">{recentDonations.slice(0, 3).map((entry) => (
-                <li key={entry.donationId}><Link className="action-row" to={`/donor/donations/${entry.donationId}`}>
-                  <span className="font-bold">{entry.items.map((item) => `${item.quantity} × ${t(itemName(item.itemType))}`).join(' · ')}</span><StatusBadge value={entry.status} />
-                </Link></li>
-              ))}</ul>}
-          </section>
-          <DataModeBanner useMock={useMock} onResetMock={() => { mockStore.reset(); void loadDonations(); }} />
-        </aside>
+          </aside>
+        )}
       </div>
+      <section className="paper-panel p-4">
+        <SectionTitle title="Recent donations" description="Open a donation to check its pickup or drop-off instructions." />
+        {loadingList ? <p role="status" className="mt-3 text-sm">{t('Loading donations…')}</p> :
+          recentDonations.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">{t('Your donations will appear here.')}</p> :
+          <ul className="mt-2 divide-y divide-border">{recentDonations.slice(0, 3).map((entry) => (
+            <li key={entry.donationId}><Link className="action-row" to={`/donor/donations/${entry.donationId}`}>
+              <span className="font-bold">{entry.items.map((item) => `${item.quantity} × ${t(itemName(item.itemType))}`).join(' · ')}</span><StatusBadge value={entry.status} />
+            </Link></li>
+          ))}</ul>}
+      </section>
+      <DataModeBanner useMock={useMock} onResetMock={() => { mockStore.reset(); void loadDonations(); }} />
     </div>
   );
 }

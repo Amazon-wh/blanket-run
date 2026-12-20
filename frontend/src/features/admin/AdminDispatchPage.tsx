@@ -6,7 +6,7 @@ import { Localized } from '../../locales/i18n';
 import { useTranslation } from 'react-i18next';
 import { getHeatmap } from '../../services/analyticsService';
 import { OperationsAlerts } from './OperationsAlerts';
-import { Map as MapIcon, ClipboardList, Boxes, Truck, SlidersHorizontal, ChevronDown, X } from 'lucide-react';
+import { Map as MapIcon, ClipboardList, Boxes, Truck, SlidersHorizontal, ChevronDown, RefreshCw, Route, Check, History, X } from 'lucide-react';
 import { PageIntro } from '../../components/PageIntro';
 import { Button } from '../../components/ui/button';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, useId } from 'react';
@@ -25,7 +25,7 @@ import type { MapPin } from './CommandMap';
 
 const CommandMap = lazy(() => import('./CommandMap').then(({ CommandMap }) => ({ default: CommandMap })));
 
-const select = 'max-w-full rounded-md border border-input bg-white px-2 py-1.5 text-sm';
+const select = 'min-w-0 max-w-full rounded-md border border-input bg-card px-2 py-1.5 text-sm';
 function MapSelect({ label, hint, value, onChange, children }: {
   label: string;
   hint: string;
@@ -36,14 +36,10 @@ function MapSelect({ label, hint, value, onChange, children }: {
   const id = useId();
   return <div className="min-w-0 space-y-1">
     <label htmlFor={id} className="block text-sm font-bold">{label}</label>
-    <div className="relative">
-      <select id={id} aria-describedby={`${id}-hint`} value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="min-h-11 w-full appearance-none rounded-xl border border-input bg-card py-2 pr-10 pl-3 font-semibold shadow-[0_2px_0_#24342d1a]">
-        {children}
-      </select>
-      <ChevronDown className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-primary" aria-hidden />
-    </div>
+    <select id={id} aria-describedby={`${id}-hint`} value={value}
+      onChange={(event) => onChange(event.target.value)} className="block w-full">
+      {children}
+    </select>
     <p id={`${id}-hint`} className="text-sm text-muted-foreground">{hint}</p>
   </div>;
 }
@@ -290,7 +286,7 @@ export function AdminDispatchPage({ mode = 'map' }: { mode?: Mode }) {
     { available: 0, reserved: 0, pickedUp: 0, delivered: 0 });
 
   const requestList = (items: MapRequest[], showShelter = true) => items.length ? items.map((request) => (
-    <Button variant="outline" key={request.requestId} className="h-auto w-full flex-wrap justify-between gap-x-3 gap-y-1 px-3 py-2 text-left whitespace-normal"
+    <Button variant="outline" key={request.requestId} className="h-auto w-full flex-wrap justify-between text-left whitespace-normal"
       onClick={() => open('request', request.requestId, request.items.find((item) => item.outstandingQuantity > 0)?.itemType)}>
       <span className="min-w-0 wrap-anywhere">
         {showShelter && `${requestLabel(request, snapshot)} · `}
@@ -365,8 +361,8 @@ export function AdminDispatchPage({ mode = 'map' }: { mode?: Mode }) {
           <dl className="grid grid-cols-2 gap-x-2 text-xs text-muted-foreground">{Object.entries(entry.scoreBreakdown).map(([key, value]) =>
             <div key={key}><dt className="inline">{scoreLabels[key] ?? key} </dt><dd className="inline">{Math.round(value * 100)}%</dd></div>)}</dl>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" disabled={busy} onClick={() => previewRoute([entry.origin, entry.pickup, entry.destination])}>Preview route</Button>
-            <Button disabled={busy} onClick={() => assign(activeRequest, [entry])}>Approve dispatch</Button>
+            <Button variant="outline" disabled={busy} onClick={() => previewRoute([entry.origin, entry.pickup, entry.destination])}><Route aria-hidden /> Preview route</Button>
+            <Button disabled={busy} onClick={() => assign(activeRequest, [entry])}><Check aria-hidden /> Approve dispatch</Button>
           </div>
         </article>)}
         {matches?.recommendations.length === 0 && <p className="text-sm">No eligible matches are available.</p>}
@@ -397,7 +393,7 @@ export function AdminDispatchPage({ mode = 'map' }: { mode?: Mode }) {
           <label className="block text-sm">Emergency reason <textarea className={`${select} w-full`} required maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
           <Button variant="outline" disabled={busy}>Mark emergency</Button>
         </form>
-        <Button variant="outline" disabled={busy} onClick={() => showAudit(activeRequest.requestId)}>View audit history</Button>
+        <Button variant="outline" disabled={busy} onClick={() => showAudit(activeRequest.requestId)}><History aria-hidden /> View audit history</Button>
       </>
     )}
     {selectedDelivery && (
@@ -407,7 +403,7 @@ export function AdminDispatchPage({ mode = 'map' }: { mode?: Mode }) {
           <StatusBadge value={selectedDelivery.reallocationRequired ? 'REALLOCATION_REQUIRED' : selectedDelivery.status} />
           <p className="text-sm">{selectedDelivery.remainingQuantity} units remaining · Shelter {selectedDelivery.shelterId}</p>
           <p className="text-sm">Volunteer {selectedDelivery.volunteerId}</p>
-          <Button variant="outline" disabled={busy || selectedDelivery.route.length < 2} onClick={() => previewRoute(selectedDelivery.route)}>Preview active route</Button>
+          <Button variant="outline" disabled={busy || selectedDelivery.route.length < 2} onClick={() => previewRoute(selectedDelivery.route)}><Route aria-hidden /> Preview active route</Button>
         </section>
         {selectedDelivery.reallocationRequired && (
           <>
@@ -441,7 +437,7 @@ export function AdminDispatchPage({ mode = 'map' }: { mode?: Mode }) {
           <label className="block text-sm">Reassignment reason <textarea className={`${select} w-full`} required maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
           <Button variant="outline" disabled={busy}>Change volunteer</Button>
         </form>}
-        <Button variant="outline" disabled={busy} onClick={() => showAudit(selectedDelivery.requestId)}>View audit history</Button>
+        <Button variant="outline" disabled={busy} onClick={() => showAudit(selectedDelivery.requestId)}><History aria-hidden /> View audit history</Button>
       </>
     )}
     {audit.length > 0 && <ol className={`${detailCard} bg-card`}>{audit.map((event) => <li key={event.eventId} className="border-t border-slate-200 pt-2 text-xs">
@@ -464,8 +460,8 @@ export function AdminDispatchPage({ mode = 'map' }: { mode?: Mode }) {
         description={mode === 'map' ? 'See where supplies are, which shelters need them, and where deliveries are going.' : mode === 'requests' ? 'Review what shelters need and organise deliveries.' : mode === 'inventory' ? 'Choose a collection centre to see what it has in stock.' : 'Check where each delivery is headed and what still needs to arrive.'}
         icon={mode === 'map' ? MapIcon : mode === 'requests' ? ClipboardList : mode === 'inventory' ? Boxes : Truck}
         action={<div className="flex flex-wrap gap-2">
-          {mode !== 'map' && <Button variant="outline" asChild><Link to="/admin/map"><Localized text="Delivery map" /></Link></Button>}
-          <Button variant="outline" disabled={busy} onClick={() => void run(refresh)}>{t('Refresh operations')}</Button>
+          {mode !== 'map' && <Button variant="outline" asChild><Link to="/admin/map"><MapIcon aria-hidden /> <Localized text="Delivery map" /></Link></Button>}
+          <Button variant="outline" iconOnly aria-label={t('Refresh operations')} title={t('Refresh operations')} disabled={busy} onClick={() => void run(refresh)}><RefreshCw aria-hidden /></Button>
         </div>}
       />
       {loading && <p role="status">Loading operations…</p>}
@@ -477,34 +473,16 @@ export function AdminDispatchPage({ mode = 'map' }: { mode?: Mode }) {
         { label: 'On the way', value: loading ? '—' : totals.pickedUp, tone: 'sky' },
         { label: 'Delivered', value: loading ? '—' : totals.delivered, tone: 'clay' },
       ]} />}
-      {mode === 'map' ? <details open className={`${mapSticker} group bg-accent/55 px-4`}>
-        <summary className="flex min-h-11 list-none items-center gap-2 font-display font-semibold">
-          <SlidersHorizontal className="size-4 text-primary" aria-hidden />
-          {t('Filter requests and deliveries')}
-          <ChevronDown className="ml-auto size-4 group-open:rotate-180" aria-hidden />
-        </summary>
-        <div className="grid gap-4 pt-1 pb-4 sm:grid-cols-3">
-          <MapSelect label={t('Supply item')} hint={t('Filters centre stock, requests, and deliveries.')} value={itemFilter}
-            onChange={(value) => setItemFilter(value as ItemType | '')}>
-            <option value="">{t('All items')}</option><option value="BLANKET">{t('Blankets')}</option><option value="JACKET">{t('Jackets')}</option>
-          </MapSelect>
-          <MapSelect label={t('Request priority')} hint={t('Filters shelter requests and deliveries by urgency.')} value={urgency} onChange={setUrgency}>
-            <option value="">{t('All priorities')}</option>{['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].map((item) => <option key={item} value={item}>{t(statusLabel(item))}</option>)}
-          </MapSelect>
-          <MapSelect label={t('Delivery status')} hint={t('Shows active deliveries at the stage you choose.')} value={deliveryStatus} onChange={setDeliveryStatus}>
-            <option value="">{t('All active stages')}</option>{['ASSIGNED', 'PICKUP_PENDING', 'IN_TRANSIT'].map((status) => <option key={status} value={status}>{t(statusLabel(status))}</option>)}
-          </MapSelect>
-        </div>
-      </details> : <details key={mode} className="paper-panel px-4" open>
+      {mode !== 'map' && <details key={mode} className="paper-panel px-4" open>
         <summary className="flex min-h-11 list-none items-center gap-2 text-sm font-bold"><SlidersHorizontal className="size-4" aria-hidden />{t('Filters')}</summary>
-      <div className="flex flex-wrap items-end gap-3 pb-3">
-        <label className="text-sm"><Localized text="Item" /> <select className={select} value={itemFilter} onChange={(event) => setItemFilter(event.target.value as ItemType | '')}>
+      <div className="grid gap-3 pb-3 sm:flex sm:flex-wrap sm:items-end">
+        <label className="text-sm"><Localized text="Item" /> <select className={`${select} block w-full sm:w-auto`} value={itemFilter} onChange={(event) => setItemFilter(event.target.value as ItemType | '')}>
           <option value="">{t('All items')}</option><option value="BLANKET"><Localized text="Blankets" /></option><option value="JACKET"><Localized text="Jackets" /></option>
         </select></label>
-        {mode !== 'inventory' && <label className="text-sm"><Localized text="Urgency" /> <select className={select} value={urgency} onChange={(event) => setUrgency(event.target.value)}>
+        {mode !== 'inventory' && <label className="text-sm"><Localized text="Urgency" /> <select className={`${select} block w-full sm:w-auto`} value={urgency} onChange={(event) => setUrgency(event.target.value)}>
           <option value="">{t('All priorities')}</option>{['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].map((item) => <option key={item} value={item}>{t(statusLabel(item))}</option>)}
         </select></label>}
-        {mode === 'deliveries' && <label className="text-sm">{t('Delivery status')} <select className={select} value={deliveryStatus} onChange={(event) => setDeliveryStatus(event.target.value)}>
+        {mode === 'deliveries' && <label className="text-sm">{t('Delivery status')} <select className={`${select} block w-full sm:w-auto`} value={deliveryStatus} onChange={(event) => setDeliveryStatus(event.target.value)}>
           <option value="">{t('All active stages')}</option>{['ASSIGNED', 'PICKUP_PENDING', 'IN_TRANSIT'].map((status) => <option key={status} value={status}>{t(statusLabel(status))}</option>)}
         </select></label>}
       </div>
@@ -513,35 +491,56 @@ export function AdminDispatchPage({ mode = 'map' }: { mode?: Mode }) {
         <div className="min-w-0 space-y-3">
           {mode === 'map' && (
             <section className={`${mapSticker} space-y-4 bg-sky p-3 sm:p-4`} aria-label={t('Delivery map')}>
-              <fieldset className={`${mapSticker} min-w-0 bg-mint px-3 pb-3 text-sm`}>
-                <legend className="rounded-lg bg-card px-2 py-0.5 font-display font-semibold">{t('Show on the map')}</legend>
-                <div className="flex flex-wrap gap-2">
-                  {(Object.keys(mapLayers) as MapPin['kind'][]).map((kind) => {
-                    const { icon: Icon, label, tone } = mapLayers[kind];
-                    return <label key={kind} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-[0.55rem_0.9rem_0.9rem_0.9rem] border-2 border-card bg-background px-2 font-semibold shadow-[1px_2px_0_#24342d25]">
-                      <input type="checkbox" checked={layers[kind]} onChange={() => setLayers((previous) => ({ ...previous, [kind]: !previous[kind] }))} />
-                      <span className="grid size-7 shrink-0 place-items-center rounded-lg" style={{ backgroundColor: tone }} aria-hidden>
-                        <Icon className="size-4" />
-                      </span>
-                      {t(label)}
-                    </label>;
-                  })}
-                </div>
-              </fieldset>
-              {!isDemoSession && <div className={`${mapSticker} max-w-sm bg-card/80 p-3`}>
-                <MapSelect label={t('Map shading')} hint={t('Darker areas show higher quantities.')} value={heatmapMode}
-                  onChange={(value) => setHeatmapMode(value as typeof heatmapMode)}>
-                  <option value="off">{t('No shading')}</option>
-                  <option value="supply">{t('Available stock')}</option>
-                  <option value="demand">{t('Unmet shelter needs')}</option>
-                </MapSelect>
-              </div>}
               {heatmapMode !== 'off' && heatmapError && <p role="alert">{t('Unable to load map shading.')}</p>}
               <Suspense fallback={<div role="status" className="h-[clamp(19rem,55vh,36rem)] rounded-2xl border-2 border-border bg-mint p-4">{t('Loading map…')}</div>}>
                 <CommandMap pins={pins} lines={lines} selected={selection && selection.kind !== 'request' ? { kind: selection.kind, id: selection.id } : null}
                   heatmap={!isDemoSession && heatmapMode !== 'off' && heatmapData
                     ? { mode: heatmapMode, buckets: heatmapData[heatmapMode] } : undefined} />
               </Suspense>
+              <details className="group rounded-xl bg-card px-3">
+                <summary className="flex min-h-11 items-center gap-2 font-semibold">
+                  <SlidersHorizontal className="size-4" aria-hidden />
+                  {t('Map filters and layers')}
+                  <ChevronDown className="ml-auto size-4 group-open:rotate-180" aria-hidden />
+                </summary>
+                <div className="space-y-3 pb-3">
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <MapSelect label={t('Supply item')} hint={t('Filters centre stock, requests, and deliveries.')} value={itemFilter}
+                      onChange={(value) => setItemFilter(value as ItemType | '')}>
+                      <option value="">{t('All items')}</option><option value="BLANKET">{t('Blankets')}</option><option value="JACKET">{t('Jackets')}</option>
+                    </MapSelect>
+                    <MapSelect label={t('Request priority')} hint={t('Filters shelter requests and deliveries by urgency.')} value={urgency} onChange={setUrgency}>
+                      <option value="">{t('All priorities')}</option>{['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].map((item) => <option key={item} value={item}>{t(statusLabel(item))}</option>)}
+                    </MapSelect>
+                    <MapSelect label={t('Delivery status')} hint={t('Shows active deliveries at the stage you choose.')} value={deliveryStatus} onChange={setDeliveryStatus}>
+                      <option value="">{t('All active stages')}</option>{['ASSIGNED', 'PICKUP_PENDING', 'IN_TRANSIT'].map((status) => <option key={status} value={status}>{t(statusLabel(status))}</option>)}
+                    </MapSelect>
+                  </div>
+                  <fieldset className={`${mapSticker} min-w-0 bg-mint px-3 pb-3 text-sm`}>
+                    <legend className="rounded-lg bg-card px-2 py-0.5 font-display font-semibold">{t('Show on the map')}</legend>
+                    <div className="flex flex-wrap gap-2">
+                      {(Object.keys(mapLayers) as MapPin['kind'][]).map((kind) => {
+                        const { icon: Icon, label, tone } = mapLayers[kind];
+                        return <label key={kind} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-[0.55rem_0.9rem_0.9rem_0.9rem] border-2 border-card bg-background px-2 font-semibold shadow-[1px_2px_0_#24342d25]">
+                          <input type="checkbox" checked={layers[kind]} onChange={() => setLayers((previous) => ({ ...previous, [kind]: !previous[kind] }))} />
+                          <span className="grid size-7 shrink-0 place-items-center rounded-lg" style={{ backgroundColor: tone }} aria-hidden>
+                            <Icon className="size-4" />
+                          </span>
+                          {t(label)}
+                        </label>;
+                      })}
+                    </div>
+                  </fieldset>
+                  {!isDemoSession && <div className={`${mapSticker} max-w-sm bg-card/80 p-3`}>
+                    <MapSelect label={t('Map shading')} hint={t('Darker areas show higher quantities.')} value={heatmapMode}
+                      onChange={(value) => setHeatmapMode(value as typeof heatmapMode)}>
+                      <option value="off">{t('No shading')}</option>
+                      <option value="supply">{t('Available stock')}</option>
+                      <option value="demand">{t('Unmet shelter needs')}</option>
+                    </MapSelect>
+                  </div>}
+                </div>
+              </details>
               <p className="text-sm text-muted-foreground">{t('Dashed lines show straight-line route estimates.')}</p>
             </section>
           )}
@@ -567,7 +566,7 @@ export function AdminDispatchPage({ mode = 'map' }: { mode?: Mode }) {
           </section>}
         </div>
         {!compact && <aside className={`work-rail min-w-0 p-4 ${mode === 'map' ? `${mapSticker} bg-card` : 'paper-panel'}`} aria-label={t('Dispatch details')}>
-          <SectionTitle title="Dispatch details" action={selection && <Button type="button" variant="ghost" aria-label={t('Close details')} onClick={closeInspector}><X aria-hidden /></Button>} />
+          <SectionTitle title="Dispatch details" action={selection && <Button type="button" variant="ghost" iconOnly aria-label={t('Close details')} onClick={closeInspector}><X aria-hidden /></Button>} />
           {inspectorContent}
         </aside>}
         {compact && <Dialog open={Boolean(selection)} busy={busy} placement="bottom" onClose={closeInspector} title={t('Dispatch details')} description={t('Review the selected record and choose what to do next.')}>

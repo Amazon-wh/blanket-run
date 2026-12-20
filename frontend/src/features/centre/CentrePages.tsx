@@ -3,7 +3,7 @@ import { SectionTitle, StatStrip } from '../../components/Workflow';
 import { WorkflowSticker } from '../../components/WorkflowSticker';
 import { Localized } from '../../locales/i18n';
 import { Dialog } from '../../components/ui/dialog';
-import { PackageCheck, Boxes, QrCode, ArrowRight } from 'lucide-react';
+import { PackageCheck, Boxes, QrCode, ArrowRight, ArrowLeft, Search } from 'lucide-react';
 import { PageIntro } from '../../components/PageIntro';
 import { Button } from '../../components/ui/button';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
@@ -163,9 +163,9 @@ export function CentreOverviewPage() {
       />
 
       <PageIntro title="Check donations" description="Review new donations and add the items you accept to stock." icon={PackageCheck} action={
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
           <select
-            aria-label="Collection centre"
+            aria-label={t('Collection centre')}
             value={centerId}
             onChange={(e) => setCenterId(e.target.value)}
             className="rounded-lg border border-input bg-white px-3 py-2 text-xs font-medium text-slate-800"
@@ -180,18 +180,8 @@ export function CentreOverviewPage() {
               <option value={centerId}>{centerId}</option>
             )}
           </select>
-          <Link
-            to="/centre/inventory"
-            className="rounded-lg border border-input bg-white px-3 py-2 text-xs font-medium text-foreground hover:bg-muted/50"
-          >
-            {t('View stock')}
-          </Link>
-          <Link
-            to="/centre/bundles"
-            className="rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-white hover:bg-primary/90"
-          >
-            {t('QR bundles')}
-          </Link>
+          <Button asChild variant="outline"><Link to="/centre/inventory"><Boxes aria-hidden /> {t('View stock')}</Link></Button>
+          <Button asChild><Link to="/centre/bundles"><QrCode aria-hidden /> {t('QR bundles')}</Link></Button>
         </div>
       } />
 
@@ -206,64 +196,55 @@ export function CentreOverviewPage() {
         </div>
       )}
 
-      <div className="work-grid">
-        <section className="paper-panel p-4 sm:p-5" aria-label={t('Donations to check')}>
-          <SectionTitle title="Donations to check" description="Open a donation and count the items you accept. Accepted items are added to centre stock." />
-          <div className="mt-4">
-            {!useMock && (
-              <form className="mb-3 flex flex-wrap items-end gap-2 rounded-xl bg-muted p-3" onSubmit={async (event) => {
-          event.preventDefault();
-          setError(null);
-          try {
-            const donation = await getDonationById(lookupId.trim(), ctx);
-            setDonations([donation]);
-          } catch (err) {
-            setError(err instanceof Error ? err.message : 'Donation lookup failed.');
-          }
-        }}>
-          <label className="min-w-0 flex-1 text-sm font-bold">
-            {t('Donation ID')}
-            <input className="mt-1 block w-full rounded-xl border bg-card px-3" required value={lookupId}
-              onChange={(event) => setLookupId(event.target.value)} />
-          </label>
-          <Button variant="outline" type="submit" className="rounded border px-3 py-1">{t('Find donation')}</Button>
-              </form>
-            )}
-          </div>
-          {loading && <p role="status" className="py-3 text-sm">{t('Loading donations…')}</p>}
-          {!loading && pendingDonations.length === 0 && <p className="rounded-xl bg-mint p-4">{t('There are no donations waiting to be checked.')}</p>}
-          {pendingDonations.length > 0 && <ul className="divide-y divide-border">
-            {pendingDonations.map((entry) => (
-              <li key={entry.donationId} className="grid gap-3 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-                <div>
-                  <p className="flex flex-wrap items-center gap-2 font-bold">
-                    {entry.items.map((item) => `${item.quantity} × ${t(item.itemType)}`).join(' · ')}
-                    <StatusBadge value={entry.status} />
-                  </p>
-                  <p className="mt-1 text-sm text-muted-foreground">{entry.donorName || entry.donorId} · {t(entry.fulfilmentMethod === 'PICKUP' ? 'Volunteer pickup' : 'Drop-off')}</p>
-                  <p className="text-xs text-muted-foreground">{entry.donationId}</p>
-                </div>
-                <Button type="button" variant="outline" onClick={() => openVerifyModal(entry)}>{t('Check donation')} <ArrowRight aria-hidden /></Button>
-              </li>
-            ))}
-          </ul>}
+      <section className="paper-panel p-4 sm:p-5" aria-label={t('Donations to check')}>
+        <SectionTitle title="Donations to check" description="Open a donation and count the items you accept. Accepted items are added to centre stock."
+          action={<p className="rounded-full bg-mint px-3 py-2 text-sm font-semibold">{t('Awaiting a check')}: {loading ? '—' : pendingDonations.length}</p>} />
+        <div className="mt-4">
+          {!useMock && (
+            <form className="mb-3 flex flex-wrap items-end gap-2 rounded-xl bg-muted p-3" onSubmit={async (event) => {
+        event.preventDefault();
+        setError(null);
+        try {
+          const donation = await getDonationById(lookupId.trim(), ctx);
+          setDonations([donation]);
+        } catch (err) {
+          setError(err instanceof Error ? err.message : 'Donation lookup failed.');
+        }
+      }}>
+        <label className="min-w-0 flex-1 text-sm font-bold">
+          {t('Donation ID')}
+          <input className="mt-1 block w-full rounded-xl border bg-card px-3" required value={lookupId}
+            onChange={(event) => setLookupId(event.target.value)} />
+        </label>
+        <Button variant="outline" type="submit" className="rounded border px-3 py-1"><Search aria-hidden /> {t('Find donation')}</Button>
+            </form>
+          )}
+        </div>
+        {loading && <p role="status" className="py-3 text-sm">{t('Loading donations…')}</p>}
+        {!loading && pendingDonations.length === 0 && <p className="rounded-xl bg-mint p-4">{t('There are no donations waiting to be checked.')}</p>}
+        {pendingDonations.length > 0 && <ul className="divide-y divide-border">
+          {pendingDonations.map((entry) => (
+            <li key={entry.donationId} className="grid gap-3 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+              <div>
+                <p className="flex flex-wrap items-center gap-2 font-bold">
+                  {entry.items.map((item) => `${item.quantity} × ${t(item.itemType)}`).join(' · ')}
+                  <StatusBadge value={entry.status} />
+                </p>
+                <p className="mt-1 text-sm text-muted-foreground">{entry.donorName || entry.donorId} · {t(entry.fulfilmentMethod === 'PICKUP' ? 'Volunteer pickup' : 'Drop-off')}</p>
+                <p className="text-xs text-muted-foreground">{entry.donationId}</p>
+              </div>
+              <Button type="button" variant="outline" onClick={() => openVerifyModal(entry)}>{t('Check donation')} <ArrowRight aria-hidden /></Button>
+            </li>
+          ))}
+        </ul>}
+      </section>
+        <section className="paper-panel p-4">
+          <SectionTitle title="Ready to send" icon={Boxes} />
+          <dl className="mt-3 divide-y divide-border">
+            {inventory.map((row) => <div key={row.itemType} className="flex justify-between gap-2 py-2"><dt>{t(row.itemType)}</dt><dd className="font-bold tabular-nums">{row.available}</dd></div>)}
+          </dl>
+          <Button asChild variant="outline" className="mt-3"><Link to="/centre/inventory"><Boxes aria-hidden /> {t('View stock')}</Link></Button>
         </section>
-        <aside className="work-rail">
-          <WorkflowSticker variant="inspection" title="Inspection queue" icon={PackageCheck}>
-            <dl className="flex items-center justify-between gap-3 rounded-xl border border-primary/25 bg-card/60 px-3 py-2">
-              <dt className="text-sm font-bold">{t('Awaiting a check')}</dt>
-              <dd className="font-display text-3xl font-semibold tabular-nums">{loading ? '—' : pendingDonations.length}</dd>
-            </dl>
-          </WorkflowSticker>
-          <section className="paper-panel p-4">
-            <SectionTitle title="Ready to send" icon={Boxes} />
-            <dl className="mt-3 divide-y divide-border">
-              {inventory.map((row) => <div key={row.itemType} className="flex justify-between gap-2 py-2"><dt>{t(row.itemType)}</dt><dd className="font-bold tabular-nums">{row.available}</dd></div>)}
-            </dl>
-            <Button asChild variant="outline" className="mt-3"><Link to="/centre/inventory">{t('View stock')}</Link></Button>
-          </section>
-        </aside>
-      </div>
 
       {/* Recently Verified / Rejected */}
       {completedDonations.length > 0 && (
@@ -471,9 +452,9 @@ export function CentreInventoryPage() {
       <DataModeBanner useMock={useMock} />
 
       <PageIntro title="Centre stock" description="See which supplies are ready, set aside, out for delivery, or delivered." icon={Boxes} action={
-        <div className="flex items-center gap-2">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
           <select
-            aria-label="Collection centre"
+            aria-label={t('Collection centre')}
             value={centerId}
             onChange={(e) => setCenterId(e.target.value)}
             className="rounded-lg border border-input bg-white px-3 py-2 text-xs font-medium"
@@ -484,12 +465,7 @@ export function CentreInventoryPage() {
               </option>
             ))}
           </select>
-          <Link
-            to="/centre"
-            className="rounded-lg border border-input bg-white px-3 py-2 text-xs font-medium text-foreground"
-          >
-            ← Queue
-          </Link>
+          <Button asChild variant="outline"><Link to="/centre"><ArrowLeft aria-hidden /> {t('Check donations')}</Link></Button>
         </div>
       } />
 
@@ -706,9 +682,9 @@ export function CentreBundlesPage() {
       <DataModeBanner useMock={useMock} />
 
       <PageIntro title="QR bundles" description="Pack supplies together and create a code to scan at pickup." icon={QrCode} action={
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
           <select
-            aria-label="Collection centre"
+            aria-label={t('Collection centre')}
             value={centerId}
             onChange={(e) => { setCenterId(e.target.value); setFreshBundle(undefined); }}
             className="rounded-lg border border-input bg-white px-3 py-2 text-xs font-medium"
@@ -719,12 +695,7 @@ export function CentreBundlesPage() {
               </option>
             ))}
           </select>
-          <Link
-            to="/centre"
-            className="rounded-lg border border-input bg-white px-3 py-2 text-xs font-medium text-foreground"
-          >
-            ← Queue
-          </Link>
+          <Button asChild variant="outline"><Link to="/centre"><ArrowLeft aria-hidden /> {t('Check donations')}</Link></Button>
         </div>
       } />
 
@@ -779,7 +750,7 @@ export function CentreBundlesPage() {
             disabled={submitting || !centerId}
             className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary/90 disabled:opacity-60"
           >
-            {t(submitting ? 'Creating bundle…' : 'Create bundle and QR code')}
+            <QrCode aria-hidden /> {t(submitting ? 'Creating bundle…' : 'Create bundle and QR code')}
           </Button>
         </div>
 

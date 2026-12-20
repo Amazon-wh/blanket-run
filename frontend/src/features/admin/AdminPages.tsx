@@ -4,7 +4,7 @@ import { WorkflowSticker } from '../../components/WorkflowSticker';
 import { StatusBadge } from '../../components/StatusBadge';
 import { OperationsAlerts } from './OperationsAlerts';
 import { Localized } from '../../locales/i18n';
-import { BarChart3, ClipboardList, LayoutGrid, Map, ClipboardCheck } from 'lucide-react';
+import { BarChart3, ClipboardList, LayoutGrid, Map, ClipboardCheck, Truck } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PageIntro } from '../../components/PageIntro';
@@ -50,7 +50,7 @@ export function AdminOverviewPage() {
         <p>Could not load operations. Try refreshing the counts.</p>
         <Button variant="outline" onClick={() => { setFailed(false); setAttempt((value) => value + 1); }}><Localized text="Try again" /></Button>
       </Alert>}
-      <div className="work-grid">
+      <div className="space-y-4">
         <section className="paper-panel space-y-4 p-4 sm:p-5">
           <SectionTitle title="Needs attention" description="Open an urgent request or a delivery flagged for review to see what action is needed." icon={ClipboardList} />
           {!isDemoSession && snapshot && <OperationsAlerts deliveries={snapshot.activeDeliveries} />}
@@ -74,26 +74,26 @@ export function AdminOverviewPage() {
             ))}</ul>
           </div>}
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" asChild><Link to="/admin/requests">{t('View requests')}</Link></Button>
-            <Button variant="outline" asChild><Link to="/admin/deliveries">{t('View deliveries')}</Link></Button>
+            <Button variant="outline" asChild><Link to="/admin/requests"><ClipboardList aria-hidden /> {t('View requests')}</Link></Button>
+            <Button variant="outline" asChild><Link to="/admin/deliveries"><Truck aria-hidden /> {t('View deliveries')}</Link></Button>
           </div>
         </section>
-        <aside className="work-rail">
+        <section>
           <WorkflowSticker variant="clipboard" title="Operations at a glance" icon={ClipboardCheck}>
-            <dl className="divide-y divide-primary-foreground/25 rounded-xl border border-primary-foreground/25 bg-card/10 px-3">
+            <dl className="grid gap-2 sm:grid-cols-3">
               {([
                 ['Items ready to send', available],
                 ['Open shelter requests', snapshot?.requests.length],
                 ['Active deliveries', snapshot?.activeDeliveries.length],
               ] as const).map(([label, count]) => (
-                <div key={label} className="flex items-baseline justify-between gap-3 py-2">
+                <div key={label} className="rounded-xl bg-card/10 p-3">
                   <dt className="text-sm">{t(label)}</dt>
                   <dd className="font-display text-2xl font-semibold text-accent tabular-nums">{count ?? '—'}</dd>
                 </div>
               ))}
             </dl>
           </WorkflowSticker>
-        </aside>
+        </section>
       </div>
     </div>
   );

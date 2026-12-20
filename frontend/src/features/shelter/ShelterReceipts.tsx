@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { Check, RefreshCw } from 'lucide-react';
 import { SectionTitle } from '../../components/Workflow';
 import { useRealtimeRefresh } from '../../services/realtimeClient';
 import { Localized } from '../../locales/i18n';
@@ -36,14 +37,14 @@ function ReceiptForm({ delivery, busy, confirm }: { delivery: Delivery; busy: bo
         <textarea className={field} name="notes" required={mismatch} maxLength={500} />
       </label>
       <Button className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white disabled:opacity-50" disabled={busy}>
-        <Localized text="Confirm receipt" />
+        <Check aria-hidden /> <Localized text="Confirm receipt" />
       </Button>
     </form>
   );
 }
 
-export function ShelterReceipts({ demo, actorId, shelterId, onConfirmed }: {
-  demo: boolean; actorId: string; shelterId: string; onConfirmed: () => Promise<void>;
+export function ShelterReceipts({ demo, actorId, shelterId }: {
+  demo: boolean; actorId: string; shelterId: string;
 }) {
   const { t } = useTranslation();
   const api = useMemo(() => dispatchApi(demo, actorId, shelterId), [demo, actorId, shelterId]);
@@ -96,13 +97,13 @@ export function ShelterReceipts({ demo, actorId, shelterId, onConfirmed }: {
       setNotice(result.remainingQuantity > 0
         ? `Receipt saved. Units remaining with the volunteer: ${result.remainingQuantity}.`
         : 'Receipt saved. Delivery complete.');
-      await Promise.all([load(), onConfirmed()]);
+      await load();
     });
   }
 
   return (
     <section className="paper-panel space-y-3 p-4 sm:p-5">
-      <SectionTitle title="Confirm a delivery" description="Check what arrived against the drop-off record before confirming the quantities." action={<Button variant="outline" disabled={busy || loading} onClick={() => void run(() => load())}>{t('Refresh receipts')}</Button>} />
+      <SectionTitle title="Confirm a delivery" description="Check what arrived against the drop-off record before confirming the quantities." action={<Button variant="outline" iconOnly aria-label={t('Refresh receipts')} title={t('Refresh receipts')} disabled={busy || loading} onClick={() => void run(() => load())}><RefreshCw aria-hidden /></Button>} />
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {notice && <p role="status" className="text-sm text-emerald-700">{notice}</p>}
       {loading ? <p role="status">{t('Loading deliveries…')}</p> : !error && !tasks.some((task) => task.pendingReceipt) && <p className="rounded-xl bg-mint p-3 text-sm">{t('No drop-offs awaiting confirmation.')}</p>}

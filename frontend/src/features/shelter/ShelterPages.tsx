@@ -1,13 +1,12 @@
 import { useTranslation } from 'react-i18next';
 import { SectionTitle, StatStrip } from '../../components/Workflow';
-import { WorkflowSticker } from '../../components/WorkflowSticker';
 import { Dialog } from '../../components/ui/dialog';
 import { Localized } from '../../locales/i18n';
-import { ArrowUpRight, House, ClipboardList, PackageCheck } from 'lucide-react';
+import { House, ClipboardList, PackageCheck, Save, Plus } from 'lucide-react';
 import { PageIntro } from '../../components/PageIntro';
 import { Button } from '../../components/ui/button';
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { DataModeBanner } from '../../components/DataModeBanner';
 import { StatusBadge } from '../../components/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
@@ -32,6 +31,8 @@ function rememberedShelter(userId?: string) {
 
 export function ShelterOverviewPage() {
   const { t } = useTranslation();
+  const { hash, search } = useLocation();
+  const requesting = hash === '#new-request';
   const { user, isDemoSession } = useAuth();
   const useMock = shouldUseMockData(isDemoSession);
   const [shelterId, setShelterId] = useState(user?.shelterId || rememberedShelter(user?.userId));
@@ -44,8 +45,6 @@ export function ShelterOverviewPage() {
   const [urgency, setUrgency] = useState<UrgencyLevel>('CRITICAL');
   const [notes, setNotes] = useState('');
 
-  const [requests, setRequests] = useState<ShelterRequest[]>([]);
-  const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -55,31 +54,6 @@ export function ShelterOverviewPage() {
     actorId: user?.userId,
     actorName: user?.name,
   };
-
-  const loadRequests = useCallback(async () => {
-    setLoading(true);
-    try {
-      const list = await listShelterRequests(selectedShelter, {
-        useMock,
-        actorId: user?.userId,
-        actorName: user?.name,
-      });
-      setRequests(list);
-    } catch (err) {
-      setError(
-        err instanceof ApiClientError
-          ? `[${err.code}] ${err.message}`
-          : 'Unable to load shelter requests.',
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedShelter, useMock, user?.name, user?.userId]);
-
-  useEffect(() => {
-    void loadRequests();
-  }, [loadRequests]);
-  useRealtimeRefresh(() => { void loadRequests(); }, ['request.created', 'request.updated', 'delivery.status', 'emergency.created']);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -113,7 +87,6 @@ export function ShelterOverviewPage() {
       );
       setNotes('');
       selectShelter(shelterId.trim());
-      if (selectedShelter === shelterId.trim()) await loadRequests();
     } catch (err) {
       setError(
         err instanceof ApiClientError
@@ -156,7 +129,6 @@ export function ShelterOverviewPage() {
         useMock={useMock}
         onResetMock={() => {
           mockStore.reset();
-          void loadRequests();
           setReceiptRefresh((value) => value + 1);
         }}
       />
@@ -180,14 +152,14 @@ export function ShelterOverviewPage() {
               <label className="text-sm">Location<input className="block w-full rounded border p-2" name="location" required minLength={2} maxLength={300} /></label>
               <label className="text-sm"><Localized text="Latitude" /><input className="block w-full rounded border p-2" name="latitude" type="number" step="any" min={-90} max={90} required /></label>
               <label className="text-sm"><Localized text="Longitude" /><input className="block w-full rounded border p-2" name="longitude" type="number" step="any" min={-180} max={180} required /></label>
-              <Button className="rounded bg-primary px-3 py-2 text-sm text-white" disabled={submitting}>Save shelter</Button>
+              <Button className="rounded bg-primary px-3 py-2 text-sm text-white" disabled={submitting}><Save aria-hidden /> Save shelter</Button>
             </form>
           )}
         </div>
       )}
       {useMock && (
-        <label className="inline-flex items-center gap-2 text-sm">
-          Demo shelter
+        <label className="flex max-w-full flex-wrap items-center gap-2 text-sm">
+          {t('Demo shelter')}
           <select value={selectedShelter} onChange={(event) => selectShelter(event.target.value)}
             className="rounded-lg border border-input bg-white px-2 py-1.5">
             <option value="S101">Gandhi Maidan Shelter</option>
@@ -195,119 +167,98 @@ export function ShelterOverviewPage() {
           </select>
         </label>
       )}
-      <div className="work-grid">
-      <div className="space-y-4">
-      <div id="confirm-delivery" tabIndex={-1} className="scroll-mt-4">
-      <ShelterReceipts key={`${selectedShelter}:${receiptRefresh}`} demo={useMock} actorId={user?.userId ?? ''}
-        shelterId={selectedShelter} onConfirmed={loadRequests} />
+      <nav aria-label={t('Shelter tasks')} className="flex flex-wrap gap-2">
+        <Button asChild variant={requesting ? 'outline' : 'default'}><Link to={{ search, hash: '#confirm-delivery' }} aria-current={!requesting ? 'page' : undefined}><PackageCheck aria-hidden /> {t('Confirm a delivery')}</Link></Button>
+        <Button asChild variant={requesting ? 'default' : 'outline'}><Link to={{ search, hash: '#new-request' }} aria-current={requesting ? 'page' : undefined}><Plus aria-hidden /> {t('Request supplies')}</Link></Button>
+      </nav>
+      {error && <p role="alert" className="rounded-xl bg-clay p-3 text-sm">{error}</p>}
+      {notice && <p role="status" className="rounded-xl bg-mint p-3 text-sm">{notice}</p>}
+      <div id="confirm-delivery" hidden={requesting} tabIndex={-1} className="scroll-mt-4">
+        <ShelterReceipts key={`${selectedShelter}:${receiptRefresh}`} demo={useMock} actorId={user?.userId ?? ''} shelterId={selectedShelter} />
       </div>
+      <form
+        id="new-request"
+        hidden={!requesting}
+        onSubmit={handleSubmit}
+        className="paper-panel scroll-mt-4 space-y-4 p-4 sm:p-5"
+      >
+        <SectionTitle title="Request supplies" />
 
-        <section className="paper-panel p-4 sm:p-5">
-          <SectionTitle title="Shelter requests" description="Open a request to see what has arrived and what is still needed." />
-          {loading && <p role="status" className="mt-3 text-sm">{t('Loading requests…')}</p>}
-          {!loading && requests.length === 0 && <p className="mt-3 text-sm text-muted-foreground">{t('No shelter requests yet.')}</p>}
-          <div className="mt-3 grid gap-3">{requests.map((request) => <SupplyRequestCard key={request.requestId} request={request} />)}</div>
-        </section>
-      </div>
-      <aside className="work-rail">
-        <WorkflowSticker variant="stamp" title="Supplies arrived?" icon={PackageCheck}>
-          <Button asChild variant="outline"><a href="#confirm-delivery">{t('Go to delivery confirmation')} <ArrowUpRight aria-hidden /></a></Button>
-        </WorkflowSticker>
-        <form
-          id="new-request"
-          onSubmit={handleSubmit}
-          className="paper-panel scroll-mt-4 space-y-4 p-4 sm:p-5"
-        >
-          <SectionTitle title="Request supplies" />
+        <div>
+          <label htmlFor="shelter-field-1" className="block text-xs font-medium text-foreground">
+            Item Type
+          </label>
+          <select id="shelter-field-1"
+            value={itemType}
+            onChange={(e) => setItemType(e.target.value as ItemType)}
+            className="mt-1 w-full rounded-lg border border-input px-3 py-2 text-sm"
+          >
+            <option value="BLANKET"><Localized text="Blanket" /></option>
+            <option value="JACKET"><Localized text="Jacket" /></option>
+          </select>
+        </div>
 
+        <div className="grid grid-cols-2 gap-3">
           <div>
-            <label htmlFor="shelter-field-1" className="block text-xs font-medium text-foreground">
-              Item Type
+            <label htmlFor="shelter-field-2" className="block text-xs font-medium text-foreground">
+              {t('Quantity needed')}
             </label>
-            <select id="shelter-field-1"
-              value={itemType}
-              onChange={(e) => setItemType(e.target.value as ItemType)}
-              className="mt-1 w-full rounded-lg border border-input px-3 py-2 text-sm"
-            >
-              <option value="BLANKET"><Localized text="Blanket" /></option>
-              <option value="JACKET"><Localized text="Jacket" /></option>
-            </select>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="shelter-field-2" className="block text-xs font-medium text-foreground">
-                {t('Quantity needed')}
-              </label>
-              <input id="shelter-field-2"
-                type="number"
-                min={1}
-                value={quantity}
-                onChange={(e) =>
-                  setQuantity(Math.max(1, Number(e.target.value) || 1))
-                }
-                className="mt-1 w-full rounded-lg border border-input px-3 py-2 text-sm"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="shelter-field-3" className="block text-xs font-medium text-foreground">
-                <Localized text="Urgency" />
-              </label>
-              <select id="shelter-field-3"
-                value={urgency}
-                onChange={(e) => setUrgency(e.target.value as UrgencyLevel)}
-                className="mt-1 w-full rounded-lg border border-input px-3 py-2 text-sm"
-              >
-                <option value="CRITICAL"><Localized text="Critical" /></option>
-                <option value="HIGH"><Localized text="High" /></option>
-                <option value="MEDIUM">Medium</option>
-                <option value="LOW">Low</option>
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="shelter-field-4" className="block text-xs font-medium text-foreground">
-              {t('Notes (optional)')}
-            </label>
-            <textarea id="shelter-field-4"
-              rows={3}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="e.g., Night occupancy increased; urgent winter intake"
+            <input id="shelter-field-2"
+              type="number"
+              min={1}
+              value={quantity}
+              onChange={(e) =>
+                setQuantity(Math.max(1, Number(e.target.value) || 1))
+              }
               className="mt-1 w-full rounded-lg border border-input px-3 py-2 text-sm"
             />
           </div>
 
-          {error && (
-            <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
-              {error}
-            </div>
-          )}
-          {notice && (
-            <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
-              {notice}
-            </div>
-          )}
-
-          {!useMock && !user?.shelterId && (
-            <label className="block text-sm">
-              {t('Registered shelter ID')}
-              <input className="ml-2 rounded border px-2 py-1" required value={shelterId}
-                onChange={(event) => setShelterId(event.target.value)} />
+          <div>
+            <label htmlFor="shelter-field-3" className="block text-xs font-medium text-foreground">
+              <Localized text="Urgency" />
             </label>
-          )}
-          <Button
-            type="submit"
-            disabled={submitting}
-            className="w-full rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary/90 disabled:opacity-60"
-          >
-            {t(submitting ? 'Sending request…' : 'Send request')}
-          </Button>
-        </form>
-      </aside>
-      </div>
+            <select id="shelter-field-3"
+              value={urgency}
+              onChange={(e) => setUrgency(e.target.value as UrgencyLevel)}
+              className="mt-1 w-full rounded-lg border border-input px-3 py-2 text-sm"
+            >
+              <option value="CRITICAL"><Localized text="Critical" /></option>
+              <option value="HIGH"><Localized text="High" /></option>
+              <option value="MEDIUM">Medium</option>
+              <option value="LOW">Low</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label htmlFor="shelter-field-4" className="block text-xs font-medium text-foreground">
+            {t('Notes (optional)')}
+          </label>
+          <textarea id="shelter-field-4"
+            rows={3}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="e.g., Night occupancy increased; urgent winter intake"
+            className="mt-1 w-full rounded-lg border border-input px-3 py-2 text-sm"
+          />
+        </div>
+
+        {!useMock && !user?.shelterId && (
+          <label className="block text-sm">
+            {t('Registered shelter ID')}
+            <input className="ml-2 rounded border px-2 py-1" required value={shelterId}
+              onChange={(event) => setShelterId(event.target.value)} />
+          </label>
+        )}
+        <Button
+          type="submit"
+          disabled={submitting}
+          className="w-full rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary/90 disabled:opacity-60"
+        >
+          {t(submitting ? 'Sending request…' : 'Send request')}
+        </Button>
+      </form>
     </div>
   );
 }
@@ -384,7 +335,7 @@ export function ShelterRequestsPage() {
       <DataModeBanner useMock={useMock} />
 
       <PageIntro title="Supply requests" description="See what your shelter has requested, what arrived, and what you still need." icon={ClipboardList} action={
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
           <select
             aria-label="Filter by urgency" value={urgencyFilter}
             onChange={(e) => setUrgencyFilter(e.target.value)}
@@ -405,12 +356,7 @@ export function ShelterRequestsPage() {
             <option value="BLANKET"><Localized text="Blankets" /></option>
             <option value="JACKET"><Localized text="Jackets" /></option>
           </select>
-          <Link
-            to="/shelter"
-            className="rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-white"
-          >
-            + New Request
-          </Link>
+          <Button asChild><Link to="/shelter"><Plus aria-hidden /> {t('Request supplies')}</Link></Button>
         </div>
       } />
 
@@ -646,7 +592,7 @@ function ShelterRequestEditor({ id }: { id?: string }) {
                 disabled={saving || request.status === 'CANCELLED'}
                 className="rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white hover:bg-primary/90 disabled:opacity-50"
               >
-                {t(saving ? 'Saving…' : 'Save changes')}
+                <Save aria-hidden /> {t(saving ? 'Saving…' : 'Save changes')}
               </Button>
             </div>
           </form>

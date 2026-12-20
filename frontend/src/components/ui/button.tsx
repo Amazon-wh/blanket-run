@@ -15,7 +15,7 @@ export const buttonVariants = cva('inline-flex min-h-11 items-center justify-cen
   defaultVariants: { variant: 'default' },
 });
 
-export function Button({ className, variant, asChild, ...props }: ComponentProps<'button'> & VariantProps<typeof buttonVariants> & { asChild?: boolean }) {
+export function Button({ className, variant, asChild, iconOnly, ...props }: ComponentProps<'button'> & VariantProps<typeof buttonVariants> & { asChild?: boolean; iconOnly?: boolean }) {
   const Component = asChild ? Slot : 'button';
-  return <Component data-slot="button" className={cn(buttonVariants({ variant }), className)} {...props} />;
+  return <Component data-slot="button" data-variant={variant} data-icon-only={iconOnly || undefined} className={cn(buttonVariants({ variant }), iconOnly && "aspect-square px-0", className)} {...props} />;
 }

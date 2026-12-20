@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Journey, SectionTitle } from '../../components/Workflow';
 import { WorkflowSticker } from '../../components/WorkflowSticker';
 import { Localized } from '../../locales/i18n';
-import { Truck, ClipboardList, Package, ArrowRight, Route, MapPin } from 'lucide-react';
+import { Truck, ClipboardList, Package, ArrowRight, Route, MapPin, RefreshCw, ScanLine, Save, PackageCheck } from 'lucide-react';
 import { Card } from '../../components/ui/surfaces';
 import { PageIntro } from '../../components/PageIntro';
 import { Button } from '../../components/ui/button';
@@ -27,6 +27,7 @@ export function VolunteerOverviewPage() {
   const api = useMemo(() => dispatchApi(isDemoSession, actorId), [isDemoSession, actorId]);
   const navigate = useNavigate();
   const [profile, setProfile] = useState<VolunteerProfile | null>(null);
+  const [activeDelivery, setActiveDelivery] = useState<Delivery>();
   const [offers, setOffers] = useState<TaskOffer[]>([]);
   const [cursor, setCursor] = useState<string>();
   const [loading, setLoading] = useState(true);
@@ -35,10 +36,17 @@ export function VolunteerOverviewPage() {
   const keys = useRef(new Map<string, string>());
 
   const refresh = useCallback(async () => {
-    const [nextProfile, page] = await Promise.all([api.profile(), api.offers()]);
+    const [nextProfile, offersPage, firstTasks] = await Promise.all([api.profile(), api.offers(), api.tasks()]);
+    let tasks = firstTasks;
+    let active = tasks.data.find((task) => ['ASSIGNED', 'PICKUP_PENDING', 'IN_TRANSIT'].includes(task.status));
+    while (!active && tasks.nextCursor) {
+      tasks = await api.tasks(tasks.nextCursor);
+      active = tasks.data.find((task) => ['ASSIGNED', 'PICKUP_PENDING', 'IN_TRANSIT'].includes(task.status));
+    }
     setProfile(nextProfile);
-    setOffers(page.data);
-    setCursor(page.nextCursor);
+    setActiveDelivery(active);
+    setOffers(offersPage.data);
+    setCursor(offersPage.nextCursor);
   }, [api]);
 
   useEffect(() => {
@@ -104,40 +112,49 @@ export function VolunteerOverviewPage() {
               <option key={vehicle} value={vehicle}>{vehicle.toLowerCase()}</option>)}</select>
           </label>
           <label className="text-sm">Capacity in units<input className={input} name="capacity" type="number" defaultValue={10} min={1} max={5000} required /></label>
-          <Button disabled={busy}>Save and go available</Button>
+          <Button disabled={busy}><Save aria-hidden /> Save and go available</Button>
         </form>
       )}
-      {profile?.location && <div className="sticker-surface bg-mint p-4">
-        <SectionTitle title="Your availability" description="Go available when you are ready to take a pickup. Check the pickup and drop-off locations before accepting." action={<Button variant="outline" disabled={busy || profile.status === 'BUSY'} onClick={() => void run(async () => {
-          await api.setAvailability(profile.status === 'AVAILABLE' ? 'OFFLINE' : 'AVAILABLE');
-          await refresh();
-        })}>{t(profile.status === 'AVAILABLE' ? 'Go offline' : 'Go available')}</Button>} />
-        <p className="mt-1 flex flex-wrap items-center gap-2 text-sm"><StatusBadge value={profile.status} /> {profile.name} · {t(profile.vehicleType)} · {t('Carrying capacity')} {profile.capacityUnits}</p>
-      </div>}
-      {profile?.status === 'AVAILABLE' ? (
-        <section className="space-y-3">
-          <SectionTitle title="Available deliveries" action={<Button variant="outline" disabled={busy} onClick={() => void run(refresh)}>{t('Refresh pickups')}</Button>} />
-          {offers.length === 0 && !cursor && <p className="text-sm text-muted-foreground">There are no pickups available for you right now.</p>}
-          {offers.map((offer) => (
-            <article className="paper-panel grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
-              key={`${offer.requestId}:${offer.itemType}:${offer.centerId}`}>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2"><h3 className="text-xl font-semibold">{offer.quantity} × {t(offer.itemType)}</h3><StatusBadge value={offer.urgency} /></div>
-                <ol className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
-                  <li className="rounded-xl bg-accent/60 p-2"><strong className="block">{t('Pick up')}</strong>{offer.centerName}</li>
-                  <li className="rounded-xl bg-sky p-2"><strong className="block">{t('Drop off')}</strong>{offer.shelterName}</li>
-                </ol>
-              </div>
-              <Button disabled={busy} onClick={() => claim(offer)}>{t('Take this delivery')} <ArrowRight aria-hidden /></Button>
-            </article>
-          ))}
-          {cursor && <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
-            const page = await api.offers(cursor);
-            setOffers((previous) => [...previous, ...page.data]);
-            setCursor(page.nextCursor);
-          })}>Load more pickups</Button>}
+      {activeDelivery ? (
+        <section className="sticker-surface space-y-3 bg-sky p-4 sm:p-6">
+          <SectionTitle title="Current delivery" icon={Truck} action={<StatusBadge value={activeDelivery.status} />} />
+          <p className="font-semibold">{activeDelivery.remainingQuantity} × {t(activeDelivery.itemType)}</p>
+          <p className="text-sm text-muted-foreground">{activeDelivery.centerId} → {activeDelivery.shelterId}</p>
+          <Button asChild><Link to={`/volunteer/tasks/${activeDelivery.deliveryId}`}>{t('Continue delivery')} <ArrowRight aria-hidden /></Link></Button>
         </section>
-      ) : <p className="paper-panel p-4 text-muted-foreground">{t('Set your availability to see deliveries you can take.')}</p>}
+      ) : <>
+        {profile?.location && <div className="sticker-surface bg-mint p-4">
+          <SectionTitle title="Your availability" description="Go available when you are ready to take a pickup. Check the pickup and drop-off locations before accepting." action={<Button variant="outline" disabled={busy || profile.status === 'BUSY'} onClick={() => void run(async () => {
+            await api.setAvailability(profile.status === 'AVAILABLE' ? 'OFFLINE' : 'AVAILABLE');
+            await refresh();
+          })}>{t(profile.status === 'AVAILABLE' ? 'Go offline' : 'Go available')}</Button>} />
+          <p className="mt-1 flex flex-wrap items-center gap-2 text-sm"><StatusBadge value={profile.status} /> {profile.name} · {t(profile.vehicleType)} · {t('Carrying capacity')} {profile.capacityUnits}</p>
+        </div>}
+        {profile?.status === 'AVAILABLE' ? (
+          <section className="space-y-3">
+            <SectionTitle title="Available deliveries" action={<Button variant="outline" iconOnly aria-label={t('Refresh pickups')} title={t('Refresh pickups')} disabled={busy} onClick={() => void run(refresh)}><RefreshCw aria-hidden /></Button>} />
+            {offers.length === 0 && !cursor && <p className="text-sm text-muted-foreground">There are no pickups available for you right now.</p>}
+            {offers.map((offer) => (
+              <article className="paper-panel grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
+                key={`${offer.requestId}:${offer.itemType}:${offer.centerId}`}>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2"><h3 className="text-xl font-semibold">{offer.quantity} × {t(offer.itemType)}</h3><StatusBadge value={offer.urgency} /></div>
+                  <ol className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+                    <li className="rounded-xl bg-accent/60 p-2"><strong className="block">{t('Pick up')}</strong>{offer.centerName}</li>
+                    <li className="rounded-xl bg-sky p-2"><strong className="block">{t('Drop off')}</strong>{offer.shelterName}</li>
+                  </ol>
+                </div>
+                <Button disabled={busy} onClick={() => claim(offer)}>{t('Take this delivery')} <ArrowRight aria-hidden /></Button>
+              </article>
+            ))}
+            {cursor && <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
+              const page = await api.offers(cursor);
+              setOffers((previous) => [...previous, ...page.data]);
+              setCursor(page.nextCursor);
+            })}>Load more pickups</Button>}
+          </section>
+        ) : !loading && profile?.location && <p className="paper-panel p-4 text-muted-foreground">{t('Set your availability to see deliveries you can take.')}</p>}
+      </>}
 
     </div>
   );
@@ -227,7 +244,7 @@ function PickupForm({ busy, onPickup }: { busy: boolean; onPickup: (token: strin
       <div className="flex flex-wrap gap-2">
         <Button disabled={busy || !token.trim()}>{t('Verify pickup')}</Button>
         <Button variant="outline" type="button" disabled={busy} onClick={() => { setError(''); setScanning(!scanning); }}>
-          {t(scanning ? 'Stop camera' : 'Scan with camera')}
+          <ScanLine aria-hidden /> {t(scanning ? 'Stop camera' : 'Scan with camera')}
         </Button>
       </div>
     </form>
@@ -296,7 +313,10 @@ export function VolunteerTaskDetailPage() {
       {task && (
         <div className="work-grid">
         <section className="paper-panel space-y-5 p-4 sm:p-6">
-          <SectionTitle title="Delivery progress" description="Scan the bundle at pickup. After drop-off, record what you handed over so the shelter can confirm it." action={<StatusBadge value={task.status} />} />
+          <SectionTitle title="Delivery progress" description="Scan the bundle at pickup. After drop-off, record what you handed over so the shelter can confirm it." action={<div className="flex flex-wrap items-center gap-2">
+            <StatusBadge value={task.status} />
+            <Button variant="outline" iconOnly aria-label={t('Refresh delivery')} title={t('Refresh delivery')} disabled={busy} onClick={() => void run(async () => {})}><RefreshCw aria-hidden /></Button>
+          </div>} />
           <Journey steps={deliverySteps} current={task.status === 'ASSIGNED' ? 0 : task.status === 'PICKUP_PENDING' ? 1 : task.status === 'IN_TRANSIT' ? task.pendingReceipt ? 3 : 2 : task.status === 'DELIVERED' ? 4 : -1} />
           <div className="flex flex-wrap items-center gap-2 font-bold"><Package className="size-5" aria-hidden />{task.quantity} × {t(task.itemType)}</div>
           {(task.status === 'ASSIGNED' || task.status === 'PICKUP_PENDING') && (
@@ -319,12 +339,11 @@ export function VolunteerTaskDetailPage() {
                   <label className="block text-sm">{t('Items dropped off')}<input className={input} name="quantity" type="number" min={1}
                     max={task.remainingQuantity} defaultValue={task.remainingQuantity} key={task.remainingQuantity} required /></label>
                   <label className="block text-sm">{t('Drop-off notes')}<textarea className={input} name="notes" maxLength={500} /></label>
-                  <Button disabled={busy}>{t('Report drop-off')}</Button>
+                  <Button disabled={busy}><PackageCheck aria-hidden /> {t('Report drop-off')}</Button>
                 </form>}
             </>
           )}
           {task.status === 'DELIVERED' && <p className="text-sm text-emerald-700">The shelter confirmed all {task.deliveredQuantity} units.</p>}
-          <Button variant="outline" disabled={busy} onClick={() => void run(async () => {})}>{t('Refresh delivery')}</Button>
         </section>
         <aside className="work-rail">
           <WorkflowSticker variant="ticket" title="Delivery route" icon={Route}>

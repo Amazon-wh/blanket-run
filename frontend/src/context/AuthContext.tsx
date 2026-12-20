@@ -62,7 +62,7 @@ export const ROLE_HOME_PATH: Record<Role, string> = {
   CENTRE_OPERATOR: '/centre',
   SHELTER_OPERATOR: '/shelter',
   VOLUNTEER: '/volunteer',
-  ADMIN: '/admin/map',
+  ADMIN: '/admin',
 };
 
 export const ROLE_LABELS: Record<Role, string> = {

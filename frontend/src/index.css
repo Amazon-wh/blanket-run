@@ -53,7 +53,7 @@
 
 @layer components {
   .workspace-content { @apply min-w-0 wrap-anywhere; }
-  .workspace-content :where(input:not([type="checkbox"], [type="radio"]), select, textarea):not([data-slot]) {
+  .workspace-content :where(input:not([type="checkbox"], [type="radio"]), textarea):not([data-slot]) {
     @apply min-h-11 min-w-0 max-w-full rounded-xl border-input text-base;
   }
   .workspace-content :where(button, a:has(> svg)):not([data-slot], .leaflet-container *) { @apply min-h-11; }
@@ -74,6 +74,51 @@
   border: 3px solid var(--card);
   border-radius: .85rem 1.55rem 1.55rem;
   box-shadow: 2px 4px 0 #24342d1a;
+}
+
+/* Keep dashboard actions compact while giving touch controls a larger target. */
+:is(.workspace-content, .workspace-controls) [data-slot="button"] {
+  min-height: 2.25rem;
+  max-width: 100%;
+  padding: .375rem .75rem;
+  gap: .375rem;
+  border-radius: .625rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+:is(.workspace-content, .workspace-controls) [data-variant="outline"] {
+  --color-input: color-mix(in srgb, var(--input) 60%, var(--border));
+}
+
+:is(.workspace-content, .workspace-controls) [data-icon-only] {
+  min-width: 2.25rem;
+  padding: 0;
+}
+
+:is(.workspace-content, .workspace-controls) select {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2.25rem;
+  border: 1px solid var(--input);
+  border-radius: .625rem;
+  background-color: var(--card);
+  padding: .25rem .5rem;
+  font-size: .875rem;
+}
+
+@media (width < 64rem), (pointer: coarse) {
+  :is(.workspace-content, .workspace-controls) :is([data-slot="button"], select) {
+    min-height: 2.75rem;
+  }
+
+  :is(.workspace-content, .workspace-controls) [data-icon-only] {
+    min-width: 2.75rem;
+  }
+
+  :is(.workspace-content, .workspace-controls) select {
+    font-size: 1rem;
+  }
 }
 
 .hero-snow { container-type: size; }
@@ -98,6 +143,12 @@
 
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes sheet-in { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+
+@media (width < 64rem) {
+  html:has(.workspace-bottom-nav) {
+    scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .hero-snow { display: none; }

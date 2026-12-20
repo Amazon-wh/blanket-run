@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { LanguageSelector, Localized } from '../locales/i18n';
-import { Activity, Boxes, ClipboardList, Gift, House, LayoutGrid, LogOut, Map, Menu, PackageCheck, QrCode, Truck, type LucideIcon } from 'lucide-react';
+import { Activity, Boxes, ClipboardList, Gift, House, LayoutGrid, LogOut, Map, Menu, RefreshCw, PackageCheck, QrCode, Truck, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { ROLE_HOME_PATH, ROLE_LABELS, useAuth } from '../context/AuthContext';
@@ -47,6 +47,7 @@ const NAV_BY_ROLE: Record<Role, NavItem[]> = {
 };
 
 function ConnectionDetails() {
+  const { t } = useTranslation();
   const [status, setStatus] = useState('');
   const check = async () => {
     setStatus('Checking connection…');
@@ -64,7 +65,7 @@ function ConnectionDetails() {
       <div className="space-y-2 pb-3 opacity-90">
         <p role="status">{status}</p>
         <p className="wrap-anywhere text-xs">{getApiBaseUrl()}</p>
-        <Button type="button" variant="outline" onClick={() => void check()}>Check again</Button>
+        <Button type="button" iconOnly variant="outline" aria-label={t('Check again')} title={t('Check again')} onClick={() => void check()}><RefreshCw aria-hidden /></Button>
       </div>
     </details>
   );
@@ -75,19 +76,12 @@ export function AppShell() {
   const { user, isDemoSession, isCheckingAuth, loginDemoRole, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
-    setMobileOpen(false);
+    setMenuOpen(false);
     document.getElementById('workspace-main')?.focus({ preventScroll: true });
   }, [location.pathname]);
-
-  useEffect(() => {
-    const desktop = window.matchMedia('(min-width: 64rem)');
-    const closeMobileMenu = () => { if (desktop.matches) setMobileOpen(false); };
-    desktop.addEventListener('change', closeMobileMenu);
-    return () => desktop.removeEventListener('change', closeMobileMenu);
-  }, []);
 
   if (isCheckingAuth) return <p role="status" className="p-6 text-muted-foreground">Checking your sign-in…</p>;
   if (!user) return <Navigate to="/login" replace state={{ returnTo: location.pathname + location.search + location.hash }} />;
@@ -95,67 +89,75 @@ export function AppShell() {
   const home = ROLE_HOME_PATH[user.role];
   if (location.pathname.split('/')[1] !== home.split('/')[1]) return <Navigate to={home} replace />;
 
-  const renderNavigation = (mode: 'mobile' | 'desktop') => (
-    <div className="flex flex-1 flex-col gap-5">
-      <nav aria-label="Dashboard navigation" className="grid gap-1">
-        {NAV_BY_ROLE[user.role].map(({ to, label, icon: Icon, end }) => (
-          <NavLink key={to} to={to} end={end} onClick={() => setMobileOpen(false)} className={({ isActive }) =>
-            `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-bold transition-colors ${mode === 'desktop'
-              ? isActive ? 'bg-accent text-foreground' : 'text-primary-foreground hover:bg-white/10'
-              : isActive ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'}`
-          }><Icon className="size-[18px]" aria-hidden /><Localized text={label} /></NavLink>
-        ))}
-      </nav>
-      {isDemoSession && (
-        <div className={mode === 'desktop' ? 'rounded-2xl bg-white/10 p-3' : 'rounded-2xl bg-muted p-3'}>
-          <label htmlFor={`demo-role-${mode}`} className="block text-sm font-bold"><Localized text="Try another demo role" /></label>
-          <select id={`demo-role-${mode}`} className="mt-2 min-h-11 w-full rounded-xl border border-input bg-card px-2 text-sm text-foreground" value={user.role} onChange={(event) => {
-            const role = event.target.value as Role;
-            loginDemoRole(role);
-            setMobileOpen(false);
-            navigate(ROLE_HOME_PATH[role]);
-          }}>
-            {Object.entries(ROLE_LABELS).map(([role, label]) => <option key={role} value={role}>{t(label)}</option>)}
-          </select>
-        </div>
-      )}
-      {mode === 'desktop' && <div className="mt-auto"><ConnectionDetails /></div>}
-    </div>
-  );
+  const destinations = NAV_BY_ROLE[user.role];
+  const bottomNav = user.role === 'ADMIN' ? destinations.filter(({ to }) =>
+    to !== '/admin/inventory' && to !== '/admin/analytics') : destinations;
+  const mobileLabels: Record<string, string> = {
+    '/admin/map': 'Map', '/admin/requests': 'Requests',
+    '/centre': 'Check donations', '/volunteer': 'Find delivery',
+  };
 
   return (
-    <div className="min-h-screen lg:grid lg:grid-cols-[14.5rem_minmax(0,1fr)]">
-      <a href="#workspace-main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-card focus:p-3">Skip to dashboard</a>
-      <aside className="sticky top-0 hidden h-dvh flex-col gap-6 overflow-y-auto bg-primary p-4 text-primary-foreground [--ring:#f5cf72] lg:flex">
-        <Brand onDark />
-        {renderNavigation('desktop')}
-      </aside>
-      <div className="min-w-0">
-        <header className="border-b border-border bg-card">
-          <div className="mx-auto flex min-h-16 max-w-[90rem] flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-7">
-            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-              <Sheet open={mobileOpen} onOpenChange={setMobileOpen} title="Blanket Run"
-                trigger={<Button type="button" variant="outline" className="px-3 lg:hidden"><Menu aria-hidden /> {t('Menu')}</Button>}>
-                {renderNavigation('mobile')}
-                <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-border pt-3"><LanguageSelector />
-                  <Button variant="outline" onClick={() => { logout(); navigate('/login'); }}><LogOut aria-hidden /> {t('Sign out')}</Button>
-                </div>
-              </Sheet>
-              <span className="text-sm font-bold sm:text-base">{t(ROLE_LABELS[user.role])}</span>
-              {isDemoSession && <Badge className="border-transparent bg-accent">Demo</Badge>}
-            </div>
-            <div className="hidden flex-wrap items-center gap-2 lg:flex">
-              <span className="max-w-48 truncate text-sm text-muted-foreground sm:block">{user.name}</span>
-              <LanguageSelector />
-              <Button type="button" variant="ghost" onClick={() => { logout(); navigate('/login'); }}><LogOut aria-hidden /> <Localized text="Sign out" /></Button>
-            </div>
+    <div className="min-h-screen">
+      <a href="#workspace-main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-card focus:p-3">{t('Skip to dashboard')}</a>
+      <header className="workspace-controls border-b border-border bg-card">
+        <div className="mx-auto flex min-h-14 max-w-[84rem] items-center justify-between gap-2 px-4 py-2 sm:px-7">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <div className="hidden sm:block"><Brand /></div>
+            <span className="text-sm font-bold">{t(ROLE_LABELS[user.role])}</span>
+            {isDemoSession && <Badge className="border-transparent bg-accent">Demo</Badge>}
           </div>
-        </header>
-        <main id="workspace-main" tabIndex={-1} className="workspace-content mx-auto max-w-[84rem] px-4 py-5 outline-none sm:px-7 sm:py-7">
-          <Outlet />
-          <div className="mt-8 lg:hidden"><ConnectionDetails /></div>
-        </main>
-      </div>
+          <Sheet open={menuOpen} onOpenChange={setMenuOpen} title={t('Workspace menu')}
+            trigger={<Button type="button" variant="outline" iconOnly aria-label={t('Menu')} title={t('Menu')}><Menu aria-hidden /></Button>}>
+            {user.role === 'ADMIN' && (
+              <nav aria-label={t('More destinations')} className="mb-4 grid gap-1 lg:hidden">
+                {destinations.filter((item) => !bottomNav.includes(item)).map(({ to, label, icon: Icon }) => (
+                  <NavLink key={to} to={to} onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-bold hover:bg-muted aria-[current=page]:bg-mint">
+                    <Icon className="size-4" aria-hidden /> {t(label)}
+                  </NavLink>
+                ))}
+              </nav>
+            )}
+            <div className="space-y-4">
+              <p className="wrap-anywhere font-bold">{user.name}</p>
+              {isDemoSession && (
+                <label className="block text-sm font-bold">
+                  {t('Try another demo role')}
+                  <select className="mt-1 block w-full" value={user.role} onChange={(event) => {
+                    const role = event.target.value as Role;
+                    loginDemoRole(role);
+                    setMenuOpen(false);
+                    navigate(ROLE_HOME_PATH[role]);
+                  }}>
+                    {Object.entries(ROLE_LABELS).map(([role, label]) => <option key={role} value={role}>{t(label)}</option>)}
+                  </select>
+                </label>
+              )}
+              <LanguageSelector />
+              <ConnectionDetails />
+              <Button type="button" variant="outline" onClick={() => { logout(); navigate('/login'); }}><LogOut aria-hidden /> {t('Sign out')}</Button>
+            </div>
+          </Sheet>
+        </div>
+        <nav aria-label={t('Dashboard navigation')} className="mx-auto hidden max-w-[84rem] flex-wrap gap-1 px-7 pb-2 lg:flex">
+          {destinations.map(({ to, label, icon: Icon, end }) => (
+            <NavLink key={to} to={to} end={end} className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-bold text-muted-foreground hover:bg-muted aria-[current=page]:bg-mint aria-[current=page]:text-primary">
+              <Icon className="size-4" aria-hidden /> {t(label)}
+            </NavLink>
+          ))}
+        </nav>
+      </header>
+      <main id="workspace-main" tabIndex={-1} className="workspace-content mx-auto max-w-[84rem] px-4 pt-5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] outline-none sm:px-7 sm:pt-7 lg:pb-7">
+        <Outlet />
+      </main>
+      <nav aria-label={t('Dashboard navigation')} className="workspace-bottom-nav fixed inset-x-0 bottom-0 z-30 flex border-t border-border bg-card px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] lg:hidden">
+        {bottomNav.map(({ to, label, icon: Icon, end }) => (
+          <NavLink key={to} to={to} end={end} className="flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg px-1 text-center text-xs leading-tight font-bold text-muted-foreground hover:bg-muted aria-[current=page]:bg-mint aria-[current=page]:text-primary">
+            <Icon className="size-[18px] shrink-0" aria-hidden />
+            <span className="wrap-anywhere">{t(mobileLabels[to] ?? label)}</span>
+          </NavLink>
+        ))}
+      </nav>
     </div>
   );
 }
