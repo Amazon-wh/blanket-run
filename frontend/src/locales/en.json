@@ -460,5 +460,17 @@
   "Add at least one item before continuing.": "Add at least one item before continuing.",
   "Some photos could not be uploaded. Retry or remove them.": "Some photos could not be uploaded. Retry or remove them.",
   "No items added yet": "No items added yet",
-  "Have blankets or jackets to spare? Add your first item and a clear photo so the collection centre knows what to expect.": "Have blankets or jackets to spare? Add your first item and a clear photo so the collection centre knows what to expect."
+  "Have blankets or jackets to spare? Add your first item and a clear photo so the collection centre knows what to expect.": "Have blankets or jackets to spare? Add your first item and a clear photo so the collection centre knows what to expect.",
+  "Map unavailable. Delivery details are still available.": "Map unavailable. Delivery details are still available.",
+  "Straight-line preview. Open Google Maps for road directions.": "Straight-line preview. Open Google Maps for road directions.",
+  "List": "List",
+  "No pickup locations to show yet.": "No pickup locations to show yet.",
+  "Show all pickups": "Show all pickups",
+  "Show on map": "Show on map",
+  "There are no pickups available for you right now.": "There are no pickups available for you right now.",
+  "Load more pickups": "Load more pickups",
+  "Directions to pickup": "Directions to pickup",
+  "Directions to shelter": "Directions to shelter",
+  "New shelter pending": "New shelter pending",
+  "Tap a pickup pin to see its deliveries, or choose List to browse all offers.": "Tap a pickup pin to see its deliveries, or choose List to browse all offers."
 }

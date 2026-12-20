@@ -40,6 +40,7 @@ export function PickupLocationPicker({ value, onChange, useMock }: {
     const initial = initialValue.current;
     const instance = L.map(host.current, { scrollWheelZoom: false, maxZoom: 19 })
       .setView(initial ? toLatLng(initial) : patna, initial ? 16 : 13);
+    instance.attributionControl.setPrefix(false);
     const webgl = document.createElement('canvas').getContext('webgl2');
     if (webgl) {
       webgl.getExtension('WEBGL_lose_context')?.loseContext();

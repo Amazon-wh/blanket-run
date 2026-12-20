@@ -21,10 +21,13 @@ const markerGlyphs = Object.fromEntries(Object.entries(mapLayers).map(([kind, { 
 
 const coordinates = ({ latitude, longitude }: GeoPoint): L.LatLngTuple => [latitude, longitude];
 
-export function CommandMap({ pins, lines, selected, heatmap }: {
+export function CommandMap({ pins, lines, selected, heatmap, onUnavailable, compact = false, fitPreview = false }: {
   pins: MapPin[];
   lines: Array<{ points: L.LatLngTuple[]; estimated: boolean; selected?: boolean }>;
   selected: Pick<MapPin, 'kind' | 'id'> | null;
+  onUnavailable?: () => void;
+  compact?: boolean;
+  fitPreview?: boolean;
   heatmap?: { mode: 'supply' | 'demand'; buckets: HeatmapBucket[] };
 }) {
   const { t } = useTranslation();
@@ -32,20 +35,40 @@ export function CommandMap({ pins, lines, selected, heatmap }: {
   const map = useRef<L.Map | null>(null);
   const overlay = useRef<L.LayerGroup | null>(null);
   const fitted = useRef(false);
+  const fittedPreview = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     if (!container.current) return;
     const instance = L.map(container.current, { scrollWheelZoom: false, maxZoom: 19 }).setView([25.60, 85.14], 12);
-    maplibreGL({
-      style: 'https://tiles.openfreemap.org/styles/liberty',
-    }).addTo(instance);
+    instance.attributionControl.setPrefix(false);
+    let loadTimeout: number | undefined;
+    try {
+      const basemap = maplibreGL({ style: 'https://tiles.openfreemap.org/styles/liberty' }).addTo(instance);
+      if (onUnavailable) {
+        loadTimeout = window.setTimeout(onUnavailable, 12000);
+        basemap.getMaplibreMap().once('load', () => window.clearTimeout(loadTimeout));
+      }
+    } catch (error) {
+      instance.remove();
+      if (!onUnavailable) throw error;
+      onUnavailable();
+      return;
+    }
+    const observer = new ResizeObserver(() => instance.invalidateSize({ pan: false }));
+    observer.observe(container.current);
     const shading = instance.createPane('stock-shading');
     shading.style.zIndex = '390';
     overlay.current = L.layerGroup().addTo(instance);
     map.current = instance;
     fitted.current = false;
-    return () => { instance.remove(); map.current = null; overlay.current = null; };
-  }, []);
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(loadTimeout);
+      instance.remove();
+      map.current = null;
+      overlay.current = null;
+    };
+  }, [onUnavailable]);
 
   useEffect(() => {
     const layers = overlay.current;
@@ -78,11 +101,18 @@ export function CommandMap({ pins, lines, selected, heatmap }: {
         pin.select();
       });
     }
+    const preview = fitPreview ? lines.find(({ selected }) => selected)?.points : undefined;
+    const previewKey = preview?.join(';');
+    if (preview && previewKey !== fittedPreview.current) {
+      map.current.fitBounds(L.latLngBounds(preview), { maxZoom: 15, padding: [30, 30], animate: false });
+      fitted.current = true;
+    }
+    fittedPreview.current = previewKey;
     if (!fitted.current && pins.length) {
       map.current.fitBounds(L.latLngBounds(pins.map(({ location }) => coordinates(location))), { maxZoom: 13, padding: [24, 24] });
       fitted.current = true;
     }
-  }, [pins, lines, selected]);
+  }, [pins, lines, selected, fitPreview]);
 
   useEffect(() => {
     const instance = map.current;
@@ -102,5 +132,5 @@ export function CommandMap({ pins, lines, selected, heatmap }: {
     return () => { layer.remove(); };
   }, [heatmap]);
 
-  return <div ref={container} role="region" aria-label={t('Delivery map')} className="command-map z-0 h-[clamp(19rem,55vh,36rem)] rounded-2xl border-2 border-border bg-mint" />;
+  return <div ref={container} role="region" aria-label={t('Delivery map')} className={`command-map z-0 rounded-2xl border-2 border-border bg-mint ${compact ? 'h-52' : 'h-[clamp(19rem,55vh,36rem)]'}`} />;
 }

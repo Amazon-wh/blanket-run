@@ -11,7 +11,7 @@ import { SheltersService } from '../shelters/shelters.service';
 import type { VolunteerProfile } from '../volunteers/volunteers.types';
 import { dispatchKeys } from './dispatch.repository';
 import { DispatchService } from './dispatch.service';
-import { DEFAULT_RADIUS_KM, type TaskOffer } from './dispatch.types';
+import { DEFAULT_RADIUS_KM, deliveryStop, type TaskOffer } from './dispatch.types';
 
 interface StockChoice { quantity: number; supply: number; bundleId?: string }
 
@@ -176,6 +176,8 @@ export class MatchingService {
           if (best) result.push({
             ...best, centerId: centre.id, centerName: String(centre.row.name), requestId,
             shelterId: shelter.shelterId, shelterName: shelter.name, itemType: line.itemType, urgency: request.urgency,
+            pickupStop: deliveryStop({ name: String(centre.row.name), latitude: centre.latitude, longitude: centre.longitude }),
+            dropoffStop: deliveryStop(shelter),
           });
         }
       }

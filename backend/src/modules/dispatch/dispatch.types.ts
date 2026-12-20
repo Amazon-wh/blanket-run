@@ -51,7 +51,23 @@ export interface ReceiptInput {
   notes?: string;
 }
 
-export interface TaskOffer extends Omit<ClaimInput, 'volunteerId'> {
+export interface DeliveryStop {
+  name: string;
+  location: { latitude: number; longitude: number };
+}
+
+export interface DeliveryRoute {
+  pickupStop?: DeliveryStop;
+  dropoffStop?: DeliveryStop;
+}
+
+export function deliveryStop(site?: { name: string; latitude: number; longitude: number } | null): DeliveryStop | undefined {
+  if (!site || !Number.isFinite(site.latitude) || !Number.isFinite(site.longitude) ||
+    Math.abs(site.latitude) > 90 || Math.abs(site.longitude) > 180) return;
+  return { name: site.name, location: { latitude: site.latitude, longitude: site.longitude } };
+}
+
+export interface TaskOffer extends Omit<ClaimInput, 'volunteerId'>, DeliveryRoute {
   centerName: string;
   shelterId: string;
   shelterName: string;

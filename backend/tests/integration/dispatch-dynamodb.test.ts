@@ -59,7 +59,7 @@ describe.runIf(enabled)('Phase 2 transactions on DynamoDB Local', () => {
     client.destroy();
   });
 
-  async function fixture(quantity: number) {
+  async function fixture(quantity: number, shelterGeo = geo) {
     const prefix = randomUUID();
     const centerId = `C-${prefix}`;
     const a = `va-${prefix}`;
@@ -67,7 +67,7 @@ describe.runIf(enabled)('Phase 2 transactions on DynamoDB Local', () => {
     const operator = await auth('SHELTER_OPERATOR', `s-${prefix}`);
     const centreOperator = await auth('CENTRE_OPERATOR', `c-${prefix}`, { 'custom:centerId': centerId });
     const shelter = await run().post(`${urls}/shelters`).set('Authorization', operator)
-      .send({ ...geo, name: 'Test shelter', location: 'Patna' }).expect(201);
+      .send({ ...shelterGeo, name: 'Test shelter', location: 'Patna' }).expect(201);
     const shelterId: string = shelter.body.data.shelterId;
     const demand = await run().post(`${urls}/shelters/${shelterId}/requests`).set('Authorization', operator)
       .send({ items: [{ itemType: 'BLANKET', quantity }], urgency: 'CRITICAL' }).expect(201);
@@ -114,7 +114,7 @@ describe.runIf(enabled)('Phase 2 transactions on DynamoDB Local', () => {
       allocations: [{ centerId: input.centerId, bundleId, allocatedQuantity: 6 }],
     });
     const offers = await run().get(`${urls}/volunteers/offers`).set('Authorization', aToken).expect(200);
-    expect(offers.body.data).toEqual(expect.arrayContaining([expect.objectContaining({ bundleId })]));
+    expect(offers.body.data).toEqual(expect.arrayContaining([expect.objectContaining({ bundleId, pickupStop: { name: 'Test centre', location: geo }, dropoffStop: { name: 'Test shelter', location: geo } })]));
     expect(JSON.stringify(offers.body)).not.toContain(qrTokenId);
     const reserve = (token: string, key: string, body = { ...input, bundleId }) =>
       run().post(`${urls}/reservations`).set('Authorization', token).set('Idempotency-Key', key).send(body);
@@ -126,6 +126,9 @@ describe.runIf(enabled)('Phase 2 transactions on DynamoDB Local', () => {
     expect(rejected.body.error.code).toBe('INSUFFICIENT_INVENTORY');
     const claim: Reservation = sameKey[0].body.data;
     const deliveryPath = `${urls}/deliveries/${claim.deliveryId}`;
+    await run().get(deliveryPath).set('Authorization', bToken).expect(403);
+    const route = await run().get(deliveryPath).set('Authorization', aToken).expect(200);
+    expect(route.body.data).toMatchObject({ pickupStop: { location: geo }, dropoffStop: { location: geo } });
     await run().post(`${urls}/reservations/${claim.reservationId}/confirm`).set('Authorization', aToken).expect(200);
     await run().post(`${deliveryPath}/pickup`).set('Authorization', bToken).send({ qrTokenId }).expect(403);
     await run().post(`${deliveryPath}/pickup`).set('Authorization', aToken).send({ qrTokenId: 'wrong-token' }).expect(409);
@@ -236,7 +239,8 @@ describe.runIf(enabled)('Phase 2 transactions on DynamoDB Local', () => {
 
   it('releases unpicked goods on reduction and redirects the remaining custody only after a pending receipt settles', async () => {
     const source = await fixture(8);
-    const destination = await fixture(4);
+    const newLocation = { ...geo, longitude: geo.longitude + 0.01 };
+    const destination = await fixture(4, newLocation);
     await seedStock(source.input);
     const admin = await auth('ADMIN', 'dispatcher');
     const aToken = await auth('VOLUNTEER', source.a);
@@ -266,6 +270,8 @@ describe.runIf(enabled)('Phase 2 transactions on DynamoDB Local', () => {
     expect(final.body.data).toMatchObject({
       shelterId: destination.shelterId, remainingQuantity: 3, deliveredQuantity: 1, volunteerId: source.a, reallocationRequired: false,
     });
+    const route = await run().get(`${urls}/deliveries/${loaded.deliveryId}`).set('Authorization', aToken).expect(200);
+    expect(route.body.data).toMatchObject({ pickupStop: { location: geo }, dropoffStop: { location: newLocation } });
     expect((await dispatch.request(source.input.requestId)).items[0]).toMatchObject({ allocatedQuantity: 0, fulfilledQuantity: 1 });
     expect((await dispatch.request(destination.input.requestId)).items[0]).toMatchObject({ allocatedQuantity: 3, fulfilledQuantity: 0 });
     expect(await stock(source.input.centerId)).toMatchObject({ totalReceived: 8, available: 4, reserved: 0, pickedUp: 3, delivered: 1 });

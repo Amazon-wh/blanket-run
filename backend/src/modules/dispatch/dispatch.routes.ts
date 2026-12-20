@@ -54,7 +54,7 @@ export function createDispatchRouter(service: DispatchService, matching: Matchin
   router.get('/deliveries/:id', auth, authorize('VOLUNTEER'), validate({ params: idParamSchema }), asyncHandler(async (req, res) => {
     const delivery = await service.delivery(String(req.params.id));
     if (delivery.volunteerId !== req.user!.userId) throw ApiError.forbidden();
-    res.json({ data: delivery });
+    res.json({ data: { ...delivery, ...await service.deliveryRoute(delivery) } });
   }));
   router.get('/volunteers/tasks', auth, authorize('VOLUNTEER'), validate({ query: paginationQuerySchema }), asyncHandler(async (req, res) => {
     const query = req.query as unknown as z.output<typeof paginationQuerySchema>;
