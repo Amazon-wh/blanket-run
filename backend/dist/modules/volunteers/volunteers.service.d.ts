@@ -8,4 +8,5 @@ export declare class VolunteersService {
     getVolunteerProfileById(user: AuthenticatedUser, volunteerId: string): Promise<VolunteerProfile>;
     upsertProfile(user: AuthenticatedUser, input: UpsertVolunteerProfileInput): Promise<VolunteerProfile>;
     updateAvailability(user: AuthenticatedUser, input: UpdateVolunteerStatusInput): Promise<VolunteerProfile>;
+    getVolunteerForDispatch(volunteerId: string): Promise<VolunteerProfile | null>;
 }

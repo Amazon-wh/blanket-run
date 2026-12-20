@@ -6,15 +6,15 @@ export declare const addStockSchema: z.ZodObject<{
     sourceId: z.ZodString;
     reason: z.ZodString;
 }, "strict", z.ZodTypeAny, {
-    reason: string;
     itemType: "BLANKET" | "JACKET";
     quantity: number;
     sourceId: string;
+    reason: string;
     sourceType: "ADJUSTMENT" | "DONATION";
 }, {
-    reason: string;
     itemType: "BLANKET" | "JACKET";
     quantity: number;
     sourceId: string;
+    reason: string;
     sourceType: "ADJUSTMENT" | "DONATION";
 }>;

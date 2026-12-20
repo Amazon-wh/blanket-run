@@ -8,16 +8,16 @@ export declare const upsertVolunteerProfileSchema: z.ZodObject<{
     carryingCapacity: z.ZodNumber;
 }, "strict", z.ZodTypeAny, {
     name: string;
+    location: string;
     latitude: number;
     longitude: number;
-    location: string;
     vehicleType: "FOOT" | "BICYCLE" | "MOTORCYCLE" | "CAR" | "VAN" | "TRUCK";
     carryingCapacity: number;
 }, {
     name: string;
+    location: string;
     latitude: number;
     longitude: number;
-    location: string;
     vehicleType: "FOOT" | "BICYCLE" | "MOTORCYCLE" | "CAR" | "VAN" | "TRUCK";
     carryingCapacity: number;
 }>;

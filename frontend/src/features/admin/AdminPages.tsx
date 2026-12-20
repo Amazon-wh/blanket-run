@@ -1,4 +1,5 @@
 import { PhaseStubCard } from '../../components/PhaseStubCard';
+export { AdminMapPage } from './AdminMapPage';
 
 export function AdminOverviewPage() {
   return (
@@ -19,31 +20,6 @@ export function AdminOverviewPage() {
       nextTasks={[
         'Surface live KPI bar (available, reserved, in-transit, delivered).',
         'Connect emergency dispatch alerts via real-time WebSocket stream.',
-      ]}
-    />
-  );
-}
-
-export function AdminMapPage() {
-  return (
-    <PhaseStubCard
-      title="Admin Logistics Command Map"
-      phaseBadge="Phase 0 Shell · Phase 3 Target"
-      description="Interactive Leaflet + OpenStreetMap dashboard with filterable layers (centres, shelters, volunteers, active deliveries) and clickable matching drawers."
-      quickLinks={[
-        { label: 'Open Requests →', to: '/admin/requests' },
-        { label: 'Deliveries →', to: '/admin/deliveries' },
-      ]}
-      endpoints={[
-        { method: 'GET', path: '/admin/map-data' },
-        { method: 'POST', path: '/matching/recommend' },
-        { method: 'POST', path: '/dispatch/assign' },
-        { method: 'POST', path: '/routes/optimize' },
-      ]}
-      nextTasks={[
-        'Mount Leaflet map with layer toggles & urgency/itemType filters.',
-        'Render side drawer displaying ranked matching candidates + score breakdown.',
-        'Allow admin approve/override dispatch and emergency escalation.',
       ]}
     />
   );

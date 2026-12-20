@@ -35,5 +35,54 @@ export declare class InventoryService {
         movement: StockMovementRecord;
         inventory: CentreStockItem[];
     }>;
+    private prepareTransition;
+    prepareStockReservationItems(params: {
+        centerId: string;
+        itemType: ItemType;
+        quantity: number;
+        reservationId: string;
+        actorId: string;
+        reason: string;
+        timestamp: string;
+    }): {
+        transactItems: TransactItem[];
+        movement: StockMovementRecord;
+    };
+    prepareStockReleaseItems(params: {
+        centerId: string;
+        itemType: ItemType;
+        quantity: number;
+        reservationId: string;
+        actorId: string;
+        reason: string;
+        timestamp: string;
+    }): {
+        transactItems: TransactItem[];
+        movement: StockMovementRecord;
+    };
+    prepareStockPickupItems(params: {
+        centerId: string;
+        itemType: ItemType;
+        quantity: number;
+        deliveryId: string;
+        actorId: string;
+        reason: string;
+        timestamp: string;
+    }): {
+        transactItems: TransactItem[];
+        movement: StockMovementRecord;
+    };
+    prepareStockDeliveryItems(params: {
+        centerId: string;
+        itemType: ItemType;
+        quantity: number;
+        deliveryId: string;
+        actorId: string;
+        reason: string;
+        timestamp: string;
+    }): {
+        transactItems: TransactItem[];
+        movement: StockMovementRecord;
+    };
 }
 export {};

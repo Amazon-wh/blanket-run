@@ -75,6 +75,9 @@ class VolunteersService {
             updatedAt: now,
         });
     }
+    async getVolunteerForDispatch(volunteerId) {
+        return this.repo.getProfile(volunteerId);
+    }
 }
 exports.VolunteersService = VolunteersService;
 //# sourceMappingURL=volunteers.service.js.map

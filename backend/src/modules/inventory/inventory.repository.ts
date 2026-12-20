@@ -201,4 +201,60 @@ export class InventoryRepository {
     const items = this.buildStockAdditionTransactItems(params);
     await this.db.transactWrite(items);
   }
+
+  buildStockTransitionTransactItems(params: {
+    centerId: string;
+    itemType: ItemType;
+    quantity: number;
+    fromField: 'available' | 'reserved' | 'pickedUp';
+    toField: 'available' | 'reserved' | 'pickedUp' | 'delivered';
+    movementId: string;
+    movementType: StockMovementType;
+    sourceId: string;
+    actorId: string;
+    reason: string;
+    timestamp: string;
+  }): TransactItem[] {
+    const tableName = this.db.getTableName();
+    const stockKey = KeyBuilder.centreStock(params.centerId, params.itemType);
+    const movementKey = KeyBuilder.stockMovement(
+      params.centerId,
+      params.timestamp,
+      params.movementId,
+    );
+
+    return [
+      {
+        Update: {
+          TableName: tableName,
+          Key: stockKey,
+          UpdateExpression: `SET ${params.fromField} = ${params.fromField} - :q, ${params.toField} = ${params.toField} + :q, updatedAt = :now`,
+          ConditionExpression: `attribute_exists(PK) AND ${params.fromField} >= :q`,
+          ExpressionAttributeValues: {
+            ':q': params.quantity,
+            ':now': params.timestamp,
+          },
+        },
+      },
+      {
+        Put: {
+          TableName: tableName,
+          Item: {
+            ...movementKey,
+            entityType: 'STOCK_MOVEMENT',
+            movementId: params.movementId,
+            centerId: params.centerId,
+            itemType: params.itemType,
+            quantity: params.quantity,
+            movementType: params.movementType,
+            sourceId: params.sourceId,
+            actorId: params.actorId,
+            reason: params.reason,
+            createdAt: params.timestamp,
+          },
+          ConditionExpression: 'attribute_not_exists(PK)',
+        },
+      },
+    ];
+  }
 }

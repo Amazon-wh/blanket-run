@@ -1,3 +1,4 @@
+import type { TransactWriteCommandInput } from '@aws-sdk/lib-dynamodb';
 import { DYNAMODB_INDEXES, DynamoRepository, KeyBuilder } from '../../config/dynamodb';
 import type { ItemType, RequestStatus, RequestUrgency } from '../../types/common.types';
 import type {
@@ -6,6 +7,8 @@ import type {
   ShelterProfile,
   ShelterRequestRecord,
 } from './shelters.types';
+
+type TransactItem = NonNullable<TransactWriteCommandInput['TransactItems']>[number];
 
 function mapShelter(item: Record<string, unknown>): ShelterProfile {
   return {
@@ -235,5 +238,52 @@ export class SheltersRepository {
       ExpressionAttributeNames: { '#status': 'status' },
       ExpressionAttributeValues: exprValues,
     });
+  }
+
+  buildRequestStateUpdateTransactItem(params: {
+    shelterId: string;
+    requestId: string;
+    expectedStatus: RequestStatus;
+    expectedUpdatedAt: string;
+    nextStatus: RequestStatus;
+    items: RequestLineItem[];
+    urgency: RequestUrgency;
+    createdAt: string;
+    updatedAt: string;
+    keepInOpenIndex: boolean;
+  }): TransactItem {
+    const tableName = this.db.getTableName();
+    const key = KeyBuilder.shelterRequest(params.shelterId, params.requestId);
+
+    const setParts = ['#status = :nextStatus', 'items = :items', 'updatedAt = :updatedAt'];
+    const exprValues: Record<string, unknown> = {
+      ':nextStatus': params.nextStatus,
+      ':items': params.items,
+      ':updatedAt': params.updatedAt,
+      ':expectedStatus': params.expectedStatus,
+      ':expectedUpdatedAt': params.expectedUpdatedAt,
+    };
+
+    let updateExpression: string;
+    if (params.keepInOpenIndex) {
+      setParts.push('GSI1PK = :gsi1pk', 'GSI1SK = :gsi1sk');
+      exprValues[':gsi1pk'] = 'REQUEST#OPEN';
+      exprValues[':gsi1sk'] = `${params.urgency}#${params.createdAt}#${params.requestId}`;
+      updateExpression = `SET ${setParts.join(', ')}`;
+    } else {
+      updateExpression = `SET ${setParts.join(', ')} REMOVE GSI1PK, GSI1SK`;
+    }
+
+    return {
+      Update: {
+        TableName: tableName,
+        Key: key,
+        UpdateExpression: updateExpression,
+        ConditionExpression:
+          'attribute_exists(PK) AND #status = :expectedStatus AND updatedAt = :expectedUpdatedAt',
+        ExpressionAttributeNames: { '#status': 'status' },
+        ExpressionAttributeValues: exprValues,
+      },
+    };
   }
 }

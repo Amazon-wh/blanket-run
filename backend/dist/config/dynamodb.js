@@ -4,6 +4,8 @@ exports.DynamoRepository = exports.KeyBuilder = exports.DYNAMODB_INDEXES = void 
 exports.getDynamoDocumentClient = getDynamoDocumentClient;
 exports.resetDynamoDocumentClient = resetDynamoDocumentClient;
 exports.getTableName = getTableName;
+exports.getTransactionCancellationReasons = getTransactionCancellationReasons;
+exports.isConditionalFailureReason = isConditionalFailureReason;
 exports.isConditionalCheckFailure = isConditionalCheckFailure;
 const client_dynamodb_1 = require("@aws-sdk/client-dynamodb");
 const lib_dynamodb_1 = require("@aws-sdk/lib-dynamodb");
@@ -50,7 +52,19 @@ exports.KeyBuilder = {
     }),
     bundle: (bundleId) => ({ PK: `BUNDLE#${bundleId}`, SK: 'META' }),
     reservation: (reservationId) => ({ PK: `RESERVATION#${reservationId}`, SK: 'META' }),
+    reservationEvent: (reservationId, isoTimestamp, eventId) => ({
+        PK: `RESERVATION#${reservationId}`,
+        SK: `EVENT#${isoTimestamp}#${eventId}`,
+    }),
     delivery: (deliveryId) => ({ PK: `DELIVERY#${deliveryId}`, SK: 'META' }),
+    deliveryEvent: (deliveryId, isoTimestamp, eventId) => ({
+        PK: `DELIVERY#${deliveryId}`,
+        SK: `EVENT#${isoTimestamp}#${eventId}`,
+    }),
+    idempotency: (actorId, operation, key) => ({
+        PK: `IDEMPOTENCY#${actorId}#${operation}`,
+        SK: `KEY#${key}`,
+    }),
 };
 let docClientInstance;
 function getDynamoDocumentClient() {
@@ -72,6 +86,30 @@ function resetDynamoDocumentClient() {
 }
 function getTableName() {
     return (0, env_1.getEnv)().DYNAMODB_TABLE;
+}
+function getTransactionCancellationReasons(error) {
+    if (typeof error !== 'object' || error === null) {
+        return null;
+    }
+    const maybeError = error;
+    const isCanceled = error instanceof client_dynamodb_1.TransactionCanceledException ||
+        maybeError.name === 'TransactionCanceledException';
+    if (!isCanceled) {
+        return null;
+    }
+    if (!Array.isArray(maybeError.CancellationReasons)) {
+        return [];
+    }
+    return maybeError.CancellationReasons.map((reason) => ({
+        code: reason.Code,
+        message: reason.Message,
+    }));
+}
+function isConditionalFailureReason(reasons, index) {
+    if (!reasons || index < 0 || index >= reasons.length) {
+        return false;
+    }
+    return reasons[index]?.code === 'ConditionalCheckFailed';
 }
 function isConditionalCheckFailure(error) {
     return (error instanceof client_dynamodb_1.ConditionalCheckFailedException ||

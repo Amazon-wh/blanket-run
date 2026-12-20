@@ -1,12 +1,16 @@
 export type ErrorCode =
   | 'BAD_REQUEST'
+  | 'INVALID_REQUEST'
   | 'UNAUTHORIZED'
   | 'FORBIDDEN'
   | 'NOT_FOUND'
+  | 'RESERVATION_NOT_FOUND'
+  | 'DELIVERY_NOT_FOUND'
   | 'CONFLICT'
   | 'INSUFFICIENT_INVENTORY'
   | 'ALREADY_SCANNED'
   | 'STATE_CONFLICT'
+  | 'IDEMPOTENCY_CONFLICT'
   | 'VALIDATION_ERROR'
   | 'TOO_MANY_REQUESTS'
   | 'INTERNAL_SERVER_ERROR';
@@ -15,7 +19,10 @@ export type ConflictCode =
   | 'CONFLICT'
   | 'INSUFFICIENT_INVENTORY'
   | 'ALREADY_SCANNED'
-  | 'STATE_CONFLICT';
+  | 'STATE_CONFLICT'
+  | 'IDEMPOTENCY_CONFLICT';
+
+export type NotFoundCode = 'NOT_FOUND' | 'RESERVATION_NOT_FOUND' | 'DELIVERY_NOT_FOUND';
 
 export class ApiError extends Error {
   public readonly statusCode: number;
@@ -44,6 +51,10 @@ export class ApiError extends Error {
     return new ApiError(400, 'BAD_REQUEST', message, details);
   }
 
+  static invalidRequest(message = 'Invalid request', details?: unknown): ApiError {
+    return new ApiError(400, 'INVALID_REQUEST', message, details);
+  }
+
   static unauthorized(message = 'Authentication required'): ApiError {
     return new ApiError(401, 'UNAUTHORIZED', message);
   }
@@ -52,8 +63,11 @@ export class ApiError extends Error {
     return new ApiError(403, 'FORBIDDEN', message);
   }
 
-  static notFound(message = 'Resource not found'): ApiError {
-    return new ApiError(404, 'NOT_FOUND', message);
+  static notFound(
+    message = 'Resource not found',
+    code: NotFoundCode = 'NOT_FOUND',
+  ): ApiError {
+    return new ApiError(404, code, message);
   }
 
   static conflict(

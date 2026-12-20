@@ -1,6 +1,8 @@
+import type { TransactWriteCommandInput } from '@aws-sdk/lib-dynamodb';
 import { DynamoRepository } from '../../config/dynamodb';
 import type { ItemType, RequestStatus, RequestUrgency } from '../../types/common.types';
 import type { RequestLineItem, ShelterProfile, ShelterRequestRecord } from './shelters.types';
+type TransactItem = NonNullable<TransactWriteCommandInput['TransactItems']>[number];
 export declare class SheltersRepository {
     private readonly db;
     constructor(db?: DynamoRepository);
@@ -38,4 +40,17 @@ export declare class SheltersRepository {
         cancelledAt: string;
         reason?: string;
     }): Promise<void>;
+    buildRequestStateUpdateTransactItem(params: {
+        shelterId: string;
+        requestId: string;
+        expectedStatus: RequestStatus;
+        expectedUpdatedAt: string;
+        nextStatus: RequestStatus;
+        items: RequestLineItem[];
+        urgency: RequestUrgency;
+        createdAt: string;
+        updatedAt: string;
+        keepInOpenIndex: boolean;
+    }): TransactItem;
 }
+export {};

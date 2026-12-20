@@ -271,6 +271,132 @@ class SheltersService {
             updatedAt: now,
         };
     }
+    async getRequestForAllocation(requestId) {
+        return this.repo.getRequestById(requestId);
+    }
+    async getShelterForDispatch(shelterId) {
+        return this.repo.getShelterById(shelterId);
+    }
+    computeRequestStatus(items) {
+        const allFulfilled = items.every((item) => item.fulfilledQuantity >= item.requestedQuantity);
+        if (allFulfilled) {
+            return 'FULFILLED';
+        }
+        const allAllocatedOrFulfilled = items.every((item) => item.allocatedQuantity + item.fulfilledQuantity >= item.requestedQuantity);
+        if (allAllocatedOrFulfilled) {
+            return 'FULLY_ALLOCATED';
+        }
+        const anyAllocatedOrFulfilled = items.some((item) => item.allocatedQuantity > 0 || item.fulfilledQuantity > 0);
+        if (anyAllocatedOrFulfilled) {
+            return 'PARTIALLY_ALLOCATED';
+        }
+        return 'OPEN';
+    }
+    prepareRequestAllocationItem(params) {
+        const idx = params.request.items.findIndex((i) => i.itemType === params.itemType);
+        if (idx < 0) {
+            throw ApiError_1.ApiError.validationError(`Request ${params.request.requestId} does not include item type ${params.itemType}`);
+        }
+        const line = params.request.items[idx];
+        if (line.outstandingQuantity < params.quantity) {
+            throw ApiError_1.ApiError.conflict(`Insufficient outstanding demand for ${params.itemType} on request ${params.request.requestId}`, 'STATE_CONFLICT');
+        }
+        const updatedItems = params.request.items.map((item, i) => {
+            if (i !== idx)
+                return item;
+            const allocatedQuantity = item.allocatedQuantity + params.quantity;
+            return {
+                ...item,
+                allocatedQuantity,
+                outstandingQuantity: item.requestedQuantity - (allocatedQuantity + item.fulfilledQuantity),
+            };
+        });
+        const nextStatus = this.computeRequestStatus(updatedItems);
+        const keepInOpenIndex = OPEN_INDEX_STATUSES.includes(nextStatus);
+        return {
+            nextStatus,
+            transactItem: this.repo.buildRequestStateUpdateTransactItem({
+                shelterId: params.request.shelterId,
+                requestId: params.request.requestId,
+                expectedStatus: params.request.status,
+                expectedUpdatedAt: params.request.updatedAt,
+                nextStatus,
+                items: updatedItems,
+                urgency: params.request.urgency,
+                createdAt: params.request.createdAt,
+                updatedAt: params.timestamp,
+                keepInOpenIndex,
+            }),
+        };
+    }
+    prepareRequestReleaseItem(params) {
+        const idx = params.request.items.findIndex((i) => i.itemType === params.itemType);
+        if (idx < 0) {
+            throw ApiError_1.ApiError.conflict(`Request ${params.request.requestId} does not include item type ${params.itemType}`, 'STATE_CONFLICT');
+        }
+        const updatedItems = params.request.items.map((item, i) => {
+            if (i !== idx)
+                return item;
+            const allocatedQuantity = Math.max(0, item.allocatedQuantity - params.quantity);
+            return {
+                ...item,
+                allocatedQuantity,
+                outstandingQuantity: Math.max(0, item.requestedQuantity - (allocatedQuantity + item.fulfilledQuantity)),
+            };
+        });
+        const nextStatus = this.computeRequestStatus(updatedItems);
+        const keepInOpenIndex = OPEN_INDEX_STATUSES.includes(nextStatus);
+        return {
+            nextStatus,
+            transactItem: this.repo.buildRequestStateUpdateTransactItem({
+                shelterId: params.request.shelterId,
+                requestId: params.request.requestId,
+                expectedStatus: params.request.status,
+                expectedUpdatedAt: params.request.updatedAt,
+                nextStatus,
+                items: updatedItems,
+                urgency: params.request.urgency,
+                createdAt: params.request.createdAt,
+                updatedAt: params.timestamp,
+                keepInOpenIndex,
+            }),
+        };
+    }
+    prepareRequestDeliveryCompletionItem(params) {
+        const idx = params.request.items.findIndex((i) => i.itemType === params.itemType);
+        if (idx < 0) {
+            throw ApiError_1.ApiError.conflict(`Request ${params.request.requestId} does not include item type ${params.itemType}`, 'STATE_CONFLICT');
+        }
+        const updatedItems = params.request.items.map((item, i) => {
+            if (i !== idx)
+                return item;
+            const allocatedQuantity = Math.max(0, item.allocatedQuantity - params.pickedUpQuantity);
+            const fulfilledQuantity = item.fulfilledQuantity + params.receivedQuantity;
+            return {
+                ...item,
+                allocatedQuantity,
+                fulfilledQuantity,
+                outstandingQuantity: Math.max(0, item.requestedQuantity - (allocatedQuantity + fulfilledQuantity)),
+            };
+        });
+        const nextStatus = this.computeRequestStatus(updatedItems);
+        const keepInOpenIndex = OPEN_INDEX_STATUSES.includes(nextStatus);
+        return {
+            nextStatus,
+            transactItem: this.repo.buildRequestStateUpdateTransactItem({
+                shelterId: params.request.shelterId,
+                requestId: params.request.requestId,
+                expectedStatus: params.request.status,
+                expectedUpdatedAt: params.request.updatedAt,
+                nextStatus,
+                items: updatedItems,
+                urgency: params.request.urgency,
+                createdAt: params.request.createdAt,
+                updatedAt: params.timestamp,
+                keepInOpenIndex,
+            }),
+        };
+    }
 }
 exports.SheltersService = SheltersService;
 //# sourceMappingURL=shelters.service.js.map

@@ -20,9 +20,9 @@ export declare const createShelterSchema: z.ZodObject<{
     operatorUserId: z.ZodOptional<z.ZodString>;
 }, "strict", z.ZodTypeAny, {
     name: string;
+    location: string;
     latitude: number;
     longitude: number;
-    location: string;
     operatorUserId?: string | undefined;
     contact?: {
         email?: string | undefined;
@@ -31,9 +31,9 @@ export declare const createShelterSchema: z.ZodObject<{
     } | undefined;
 }, {
     name: string;
+    location: string;
     latitude: number;
     longitude: number;
-    location: string;
     operatorUserId?: string | undefined;
     contact?: {
         email?: string | undefined;
@@ -101,29 +101,29 @@ export declare const updateRequestSchema: z.ZodEffects<z.ZodObject<{
         itemType: "BLANKET" | "JACKET";
         quantity: number;
     }[] | undefined;
-    notes?: string | undefined;
     urgency?: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | undefined;
+    notes?: string | undefined;
 }, {
     items?: {
         itemType: "BLANKET" | "JACKET";
         quantity: number;
     }[] | undefined;
-    notes?: string | undefined;
     urgency?: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | undefined;
+    notes?: string | undefined;
 }>, {
     items?: {
         itemType: "BLANKET" | "JACKET";
         quantity: number;
     }[] | undefined;
-    notes?: string | undefined;
     urgency?: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | undefined;
+    notes?: string | undefined;
 }, {
     items?: {
         itemType: "BLANKET" | "JACKET";
         quantity: number;
     }[] | undefined;
-    notes?: string | undefined;
     urgency?: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | undefined;
+    notes?: string | undefined;
 }>;
 export declare const cancelRequestSchema: z.ZodObject<{
     reason: z.ZodOptional<z.ZodString>;
@@ -140,12 +140,12 @@ export declare const openRequestsQuerySchema: z.ZodObject<{
     itemType: z.ZodOptional<z.ZodEnum<["BLANKET", "JACKET"]>>;
 }, "strict", z.ZodTypeAny, {
     limit: number;
-    cursor?: string | undefined;
     itemType?: "BLANKET" | "JACKET" | undefined;
     urgency?: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | undefined;
+    cursor?: string | undefined;
 }, {
+    itemType?: "BLANKET" | "JACKET" | undefined;
+    urgency?: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | undefined;
     limit?: string | undefined;
     cursor?: string | undefined;
-    itemType?: "BLANKET" | "JACKET" | undefined;
-    urgency?: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | undefined;
 }>;

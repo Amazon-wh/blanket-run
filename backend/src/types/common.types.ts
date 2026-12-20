@@ -58,6 +58,36 @@ export type VolunteerAvailability = (typeof VOLUNTEER_AVAILABILITY)[number];
 export const VEHICLE_TYPES = ['FOOT', 'BICYCLE', 'MOTORCYCLE', 'CAR', 'VAN', 'TRUCK'] as const;
 export type VehicleType = (typeof VEHICLE_TYPES)[number];
 
+export const RESERVATION_STATUSES = [
+  'ACTIVE',
+  'CONFIRMED',
+  'PICKED_UP',
+  'COMPLETED',
+  'CANCELLED',
+  'EXPIRED',
+] as const;
+export type ReservationStatus = (typeof RESERVATION_STATUSES)[number];
+
+export const DELIVERY_STATUSES = [
+  'ASSIGNED',
+  'PICKUP_PENDING',
+  'IN_TRANSIT',
+  'DELIVERED',
+  'PARTIALLY_DELIVERED',
+  'EXCEPTION',
+] as const;
+export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
+
+export const BUNDLE_STATUSES = [
+  'AVAILABLE',
+  'RESERVED',
+  'PICKED_UP',
+  'DELIVERED',
+  'EXCEPTION',
+  'CANCELLED',
+] as const;
+export type BundleStatus = (typeof BUNDLE_STATUSES)[number];
+
 export interface GeoPoint {
   latitude: number;
   longitude: number;

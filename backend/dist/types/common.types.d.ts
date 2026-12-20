@@ -18,6 +18,12 @@ export declare const VOLUNTEER_AVAILABILITY: readonly ["AVAILABLE", "OFFLINE"];
 export type VolunteerAvailability = (typeof VOLUNTEER_AVAILABILITY)[number];
 export declare const VEHICLE_TYPES: readonly ["FOOT", "BICYCLE", "MOTORCYCLE", "CAR", "VAN", "TRUCK"];
 export type VehicleType = (typeof VEHICLE_TYPES)[number];
+export declare const RESERVATION_STATUSES: readonly ["ACTIVE", "CONFIRMED", "PICKED_UP", "COMPLETED", "CANCELLED", "EXPIRED"];
+export type ReservationStatus = (typeof RESERVATION_STATUSES)[number];
+export declare const DELIVERY_STATUSES: readonly ["ASSIGNED", "PICKUP_PENDING", "IN_TRANSIT", "DELIVERED", "PARTIALLY_DELIVERED", "EXCEPTION"];
+export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
+export declare const BUNDLE_STATUSES: readonly ["AVAILABLE", "RESERVED", "PICKED_UP", "DELIVERED", "EXCEPTION", "CANCELLED"];
+export type BundleStatus = (typeof BUNDLE_STATUSES)[number];
 export interface GeoPoint {
     latitude: number;
     longitude: number;

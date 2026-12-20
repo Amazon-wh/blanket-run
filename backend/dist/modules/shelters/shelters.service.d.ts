@@ -19,4 +19,35 @@ export declare class SheltersService {
     }>;
     updateRequest(user: AuthenticatedUser, requestId: string, input: UpdateRequestInput): Promise<ShelterRequestRecord>;
     cancelRequest(user: AuthenticatedUser, requestId: string, input: CancelRequestInput): Promise<ShelterRequestRecord>;
+    getRequestForAllocation(requestId: string): Promise<ShelterRequestRecord | null>;
+    getShelterForDispatch(shelterId: string): Promise<ShelterProfile | null>;
+    private computeRequestStatus;
+    prepareRequestAllocationItem(params: {
+        request: ShelterRequestRecord;
+        itemType: ItemType;
+        quantity: number;
+        timestamp: string;
+    }): {
+        nextStatus: "OPEN" | "PARTIALLY_ALLOCATED" | "FULLY_ALLOCATED" | "IN_PROGRESS" | "FULFILLED" | "CANCELLED" | "ON_HOLD";
+        transactItem: import("@aws-sdk/lib-dynamodb").TransactWriteItem;
+    };
+    prepareRequestReleaseItem(params: {
+        request: ShelterRequestRecord;
+        itemType: ItemType;
+        quantity: number;
+        timestamp: string;
+    }): {
+        nextStatus: "OPEN" | "PARTIALLY_ALLOCATED" | "FULLY_ALLOCATED" | "IN_PROGRESS" | "FULFILLED" | "CANCELLED" | "ON_HOLD";
+        transactItem: import("@aws-sdk/lib-dynamodb").TransactWriteItem;
+    };
+    prepareRequestDeliveryCompletionItem(params: {
+        request: ShelterRequestRecord;
+        itemType: ItemType;
+        pickedUpQuantity: number;
+        receivedQuantity: number;
+        timestamp: string;
+    }): {
+        nextStatus: "OPEN" | "PARTIALLY_ALLOCATED" | "FULLY_ALLOCATED" | "IN_PROGRESS" | "FULFILLED" | "CANCELLED" | "ON_HOLD";
+        transactItem: import("@aws-sdk/lib-dynamodb").TransactWriteItem;
+    };
 }

@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.VEHICLE_TYPES = exports.VOLUNTEER_AVAILABILITY = exports.REQUEST_STATUSES = exports.REQUEST_URGENCIES = exports.STOCK_MOVEMENT_TYPES = exports.DONATION_STATUSES = exports.FULFILMENT_METHODS = exports.ITEM_CONDITIONS = exports.ITEM_TYPES = exports.USER_ROLES = void 0;
+exports.BUNDLE_STATUSES = exports.DELIVERY_STATUSES = exports.RESERVATION_STATUSES = exports.VEHICLE_TYPES = exports.VOLUNTEER_AVAILABILITY = exports.REQUEST_STATUSES = exports.REQUEST_URGENCIES = exports.STOCK_MOVEMENT_TYPES = exports.DONATION_STATUSES = exports.FULFILMENT_METHODS = exports.ITEM_CONDITIONS = exports.ITEM_TYPES = exports.USER_ROLES = void 0;
 exports.USER_ROLES = [
     'DONOR',
     'CENTRE_OPERATOR',
@@ -40,4 +40,28 @@ exports.REQUEST_STATUSES = [
 ];
 exports.VOLUNTEER_AVAILABILITY = ['AVAILABLE', 'OFFLINE'];
 exports.VEHICLE_TYPES = ['FOOT', 'BICYCLE', 'MOTORCYCLE', 'CAR', 'VAN', 'TRUCK'];
+exports.RESERVATION_STATUSES = [
+    'ACTIVE',
+    'CONFIRMED',
+    'PICKED_UP',
+    'COMPLETED',
+    'CANCELLED',
+    'EXPIRED',
+];
+exports.DELIVERY_STATUSES = [
+    'ASSIGNED',
+    'PICKUP_PENDING',
+    'IN_TRANSIT',
+    'DELIVERED',
+    'PARTIALLY_DELIVERED',
+    'EXCEPTION',
+];
+exports.BUNDLE_STATUSES = [
+    'AVAILABLE',
+    'RESERVED',
+    'PICKED_UP',
+    'DELIVERED',
+    'EXCEPTION',
+    'CANCELLED',
+];
 //# sourceMappingURL=common.types.js.map

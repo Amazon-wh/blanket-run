@@ -27,5 +27,18 @@ export declare class InventoryRepository {
     getCentreMovements(centerId: string, limit?: number): Promise<StockMovementRecord[]>;
     buildStockAdditionTransactItems(params: StockAdditionTransactionParams): TransactItem[];
     executeStockAdditionTransaction(params: StockAdditionTransactionParams): Promise<void>;
+    buildStockTransitionTransactItems(params: {
+        centerId: string;
+        itemType: ItemType;
+        quantity: number;
+        fromField: 'available' | 'reserved' | 'pickedUp';
+        toField: 'available' | 'reserved' | 'pickedUp' | 'delivered';
+        movementId: string;
+        movementType: StockMovementType;
+        sourceId: string;
+        actorId: string;
+        reason: string;
+        timestamp: string;
+    }): TransactItem[];
 }
 export {};

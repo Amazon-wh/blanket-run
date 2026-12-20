@@ -133,6 +133,83 @@ class InventoryService {
             inventory,
         };
     }
+    prepareTransition(params) {
+        const movementId = (0, node_crypto_1.randomUUID)();
+        const transactItems = this.repo.buildStockTransitionTransactItems({
+            ...params,
+            movementId,
+        });
+        return {
+            transactItems,
+            movement: {
+                movementId,
+                centerId: params.centerId,
+                itemType: params.itemType,
+                quantity: params.quantity,
+                movementType: params.movementType,
+                sourceId: params.sourceId,
+                actorId: params.actorId,
+                reason: params.reason,
+                createdAt: params.timestamp,
+            },
+        };
+    }
+    prepareStockReservationItems(params) {
+        return this.prepareTransition({
+            centerId: params.centerId,
+            itemType: params.itemType,
+            quantity: params.quantity,
+            fromField: 'available',
+            toField: 'reserved',
+            movementType: 'RESERVED',
+            sourceId: params.reservationId,
+            actorId: params.actorId,
+            reason: params.reason,
+            timestamp: params.timestamp,
+        });
+    }
+    prepareStockReleaseItems(params) {
+        return this.prepareTransition({
+            centerId: params.centerId,
+            itemType: params.itemType,
+            quantity: params.quantity,
+            fromField: 'reserved',
+            toField: 'available',
+            movementType: 'RETURNED',
+            sourceId: params.reservationId,
+            actorId: params.actorId,
+            reason: params.reason,
+            timestamp: params.timestamp,
+        });
+    }
+    prepareStockPickupItems(params) {
+        return this.prepareTransition({
+            centerId: params.centerId,
+            itemType: params.itemType,
+            quantity: params.quantity,
+            fromField: 'reserved',
+            toField: 'pickedUp',
+            movementType: 'PICKED_UP',
+            sourceId: params.deliveryId,
+            actorId: params.actorId,
+            reason: params.reason,
+            timestamp: params.timestamp,
+        });
+    }
+    prepareStockDeliveryItems(params) {
+        return this.prepareTransition({
+            centerId: params.centerId,
+            itemType: params.itemType,
+            quantity: params.quantity,
+            fromField: 'pickedUp',
+            toField: 'delivered',
+            movementType: 'DELIVERED',
+            sourceId: params.deliveryId,
+            actorId: params.actorId,
+            reason: params.reason,
+            timestamp: params.timestamp,
+        });
+    }
 }
 exports.InventoryService = InventoryService;
 //# sourceMappingURL=inventory.service.js.map

@@ -69,7 +69,19 @@ export const KeyBuilder = {
   }),
   bundle: (bundleId: string) => ({ PK: `BUNDLE#${bundleId}`, SK: 'META' }),
   reservation: (reservationId: string) => ({ PK: `RESERVATION#${reservationId}`, SK: 'META' }),
+  reservationEvent: (reservationId: string, isoTimestamp: string, eventId: string) => ({
+    PK: `RESERVATION#${reservationId}`,
+    SK: `EVENT#${isoTimestamp}#${eventId}`,
+  }),
   delivery: (deliveryId: string) => ({ PK: `DELIVERY#${deliveryId}`, SK: 'META' }),
+  deliveryEvent: (deliveryId: string, isoTimestamp: string, eventId: string) => ({
+    PK: `DELIVERY#${deliveryId}`,
+    SK: `EVENT#${isoTimestamp}#${eventId}`,
+  }),
+  idempotency: (actorId: string, operation: string, key: string) => ({
+    PK: `IDEMPOTENCY#${actorId}#${operation}`,
+    SK: `KEY#${key}`,
+  }),
 } as const;
 
 let docClientInstance: DynamoDBDocumentClient | undefined;
@@ -95,6 +107,46 @@ export function resetDynamoDocumentClient(): void {
 
 export function getTableName(): string {
   return getEnv().DYNAMODB_TABLE;
+}
+
+export interface TransactionCancellationReasonInfo {
+  code?: string;
+  message?: string;
+}
+
+export function getTransactionCancellationReasons(
+  error: unknown,
+): TransactionCancellationReasonInfo[] | null {
+  if (typeof error !== 'object' || error === null) {
+    return null;
+  }
+  const maybeError = error as {
+    name?: string;
+    CancellationReasons?: Array<{ Code?: string; Message?: string }>;
+  };
+  const isCanceled =
+    error instanceof TransactionCanceledException ||
+    maybeError.name === 'TransactionCanceledException';
+  if (!isCanceled) {
+    return null;
+  }
+  if (!Array.isArray(maybeError.CancellationReasons)) {
+    return [];
+  }
+  return maybeError.CancellationReasons.map((reason) => ({
+    code: reason.Code,
+    message: reason.Message,
+  }));
+}
+
+export function isConditionalFailureReason(
+  reasons: TransactionCancellationReasonInfo[] | null,
+  index: number,
+): boolean {
+  if (!reasons || index < 0 || index >= reasons.length) {
+    return false;
+  }
+  return reasons[index]?.code === 'ConditionalCheckFailed';
 }
 
 export function isConditionalCheckFailure(error: unknown): boolean {

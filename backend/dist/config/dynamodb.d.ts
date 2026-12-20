@@ -74,7 +74,19 @@ export declare const KeyBuilder: {
         PK: string;
         SK: string;
     };
+    readonly reservationEvent: (reservationId: string, isoTimestamp: string, eventId: string) => {
+        PK: string;
+        SK: string;
+    };
     readonly delivery: (deliveryId: string) => {
+        PK: string;
+        SK: string;
+    };
+    readonly deliveryEvent: (deliveryId: string, isoTimestamp: string, eventId: string) => {
+        PK: string;
+        SK: string;
+    };
+    readonly idempotency: (actorId: string, operation: string, key: string) => {
         PK: string;
         SK: string;
     };
@@ -82,6 +94,12 @@ export declare const KeyBuilder: {
 export declare function getDynamoDocumentClient(): DynamoDBDocumentClient;
 export declare function resetDynamoDocumentClient(): void;
 export declare function getTableName(): string;
+export interface TransactionCancellationReasonInfo {
+    code?: string;
+    message?: string;
+}
+export declare function getTransactionCancellationReasons(error: unknown): TransactionCancellationReasonInfo[] | null;
+export declare function isConditionalFailureReason(reasons: TransactionCancellationReasonInfo[] | null, index: number): boolean;
 export declare function isConditionalCheckFailure(error: unknown): boolean;
 /**
  * Reusable DynamoDB single-table data access layer.

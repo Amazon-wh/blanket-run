@@ -42,6 +42,7 @@ export declare const createDonationSchema: z.ZodEffects<z.ZodObject<{
         condition: "NEW" | "GOOD" | "FAIR";
     }[];
     fulfilmentMethod: "PICKUP" | "DROP_OFF";
+    notes?: string | undefined;
     pickupLocation?: {
         latitude: number;
         longitude: number;
@@ -50,7 +51,6 @@ export declare const createDonationSchema: z.ZodEffects<z.ZodObject<{
         objectKey: string;
         contentType?: "image/jpeg" | "image/png" | "image/webp" | undefined;
     }[] | undefined;
-    notes?: string | undefined;
 }, {
     items: {
         itemType: "BLANKET" | "JACKET";
@@ -58,6 +58,7 @@ export declare const createDonationSchema: z.ZodEffects<z.ZodObject<{
         condition: "NEW" | "GOOD" | "FAIR";
     }[];
     fulfilmentMethod: "PICKUP" | "DROP_OFF";
+    notes?: string | undefined;
     pickupLocation?: {
         latitude: number;
         longitude: number;
@@ -66,7 +67,6 @@ export declare const createDonationSchema: z.ZodEffects<z.ZodObject<{
         objectKey: string;
         contentType?: "image/jpeg" | "image/png" | "image/webp" | undefined;
     }[] | undefined;
-    notes?: string | undefined;
 }>, {
     items: {
         itemType: "BLANKET" | "JACKET";
@@ -74,6 +74,7 @@ export declare const createDonationSchema: z.ZodEffects<z.ZodObject<{
         condition: "NEW" | "GOOD" | "FAIR";
     }[];
     fulfilmentMethod: "PICKUP" | "DROP_OFF";
+    notes?: string | undefined;
     pickupLocation?: {
         latitude: number;
         longitude: number;
@@ -82,7 +83,6 @@ export declare const createDonationSchema: z.ZodEffects<z.ZodObject<{
         objectKey: string;
         contentType?: "image/jpeg" | "image/png" | "image/webp" | undefined;
     }[] | undefined;
-    notes?: string | undefined;
 }, {
     items: {
         itemType: "BLANKET" | "JACKET";
@@ -90,6 +90,7 @@ export declare const createDonationSchema: z.ZodEffects<z.ZodObject<{
         condition: "NEW" | "GOOD" | "FAIR";
     }[];
     fulfilmentMethod: "PICKUP" | "DROP_OFF";
+    notes?: string | undefined;
     pickupLocation?: {
         latitude: number;
         longitude: number;
@@ -98,7 +99,6 @@ export declare const createDonationSchema: z.ZodEffects<z.ZodObject<{
         objectKey: string;
         contentType?: "image/jpeg" | "image/png" | "image/webp" | undefined;
     }[] | undefined;
-    notes?: string | undefined;
 }>;
 export declare const verifyDonationSchema: z.ZodObject<{
     centerId: z.ZodString;

@@ -102,4 +102,8 @@ export class VolunteersService {
       updatedAt: now,
     });
   }
+
+  async getVolunteerForDispatch(volunteerId: string): Promise<VolunteerProfile | null> {
+    return this.repo.getProfile(volunteerId);
+  }
 }

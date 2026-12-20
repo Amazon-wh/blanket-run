@@ -163,6 +163,44 @@ class InventoryRepository {
         const items = this.buildStockAdditionTransactItems(params);
         await this.db.transactWrite(items);
     }
+    buildStockTransitionTransactItems(params) {
+        const tableName = this.db.getTableName();
+        const stockKey = dynamodb_1.KeyBuilder.centreStock(params.centerId, params.itemType);
+        const movementKey = dynamodb_1.KeyBuilder.stockMovement(params.centerId, params.timestamp, params.movementId);
+        return [
+            {
+                Update: {
+                    TableName: tableName,
+                    Key: stockKey,
+                    UpdateExpression: `SET ${params.fromField} = ${params.fromField} - :q, ${params.toField} = ${params.toField} + :q, updatedAt = :now`,
+                    ConditionExpression: `attribute_exists(PK) AND ${params.fromField} >= :q`,
+                    ExpressionAttributeValues: {
+                        ':q': params.quantity,
+                        ':now': params.timestamp,
+                    },
+                },
+            },
+            {
+                Put: {
+                    TableName: tableName,
+                    Item: {
+                        ...movementKey,
+                        entityType: 'STOCK_MOVEMENT',
+                        movementId: params.movementId,
+                        centerId: params.centerId,
+                        itemType: params.itemType,
+                        quantity: params.quantity,
+                        movementType: params.movementType,
+                        sourceId: params.sourceId,
+                        actorId: params.actorId,
+                        reason: params.reason,
+                        createdAt: params.timestamp,
+                    },
+                    ConditionExpression: 'attribute_not_exists(PK)',
+                },
+            },
+        ];
+    }
 }
 exports.InventoryRepository = InventoryRepository;
 //# sourceMappingURL=inventory.repository.js.map
