@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { LanguageSelector, Localized } from '../locales/i18n';
-import { Activity, Boxes, ClipboardList, Gift, House, LayoutGrid, LogOut, Map, Menu, RefreshCw, PackageCheck, QrCode, Truck, type LucideIcon } from 'lucide-react';
+import { Activity, Boxes, ChevronDown, ClipboardList, Gift, House, LayoutGrid, LogOut, Map, Menu, RefreshCw, PackageCheck, QrCode, Truck, UserRound, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { ROLE_HOME_PATH, ROLE_LABELS, useAuth } from '../context/AuthContext';
@@ -49,6 +49,7 @@ const NAV_BY_ROLE: Record<Role, NavItem[]> = {
 function ConnectionDetails() {
   const { t } = useTranslation();
   const [status, setStatus] = useState('');
+  const checking = status === 'Checking connection…';
   const check = async () => {
     setStatus('Checking connection…');
     try {
@@ -60,12 +61,12 @@ function ConnectionDetails() {
   };
 
   return (
-    <details onToggle={(event) => { if (event.currentTarget.open && !status) void check(); }} className="rounded-xl border border-current/30 px-3 text-sm">
-      <summary className="flex min-h-11 list-none items-center gap-2 font-semibold"><Activity className="size-4" aria-hidden /> <Localized text="Connection details" /></summary>
+    <details onToggle={(event) => { if (event.currentTarget.open && !status) void check(); }} className="group rounded-xl border border-border px-3 text-sm">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 font-semibold [&::-webkit-details-marker]:hidden"><Activity className="size-4" aria-hidden /> <Localized text="Connection details" /><ChevronDown className="ml-auto size-4 group-open:rotate-180" aria-hidden /></summary>
       <div className="space-y-2 pb-3 opacity-90">
-        <p role="status">{status}</p>
+        <p role="status">{status && t(status)}</p>
         <p className="wrap-anywhere text-xs">{getApiBaseUrl()}</p>
-        <Button type="button" iconOnly variant="outline" aria-label={t('Check again')} title={t('Check again')} onClick={() => void check()}><RefreshCw aria-hidden /></Button>
+        <Button type="button" iconOnly variant="outline" disabled={checking} aria-label={t('Check again')} title={t('Check again')} onClick={() => void check()}><RefreshCw aria-hidden /></Button>
       </div>
     </details>
   );
@@ -111,9 +112,21 @@ export function AppShell() {
               </div>
             </div>
             <Sheet open={menuOpen} onOpenChange={setMenuOpen} title={t('Workspace menu')}
-              trigger={<Button type="button" variant="ghost" iconOnly className="shrink-0 bg-muted/65" aria-label={t('Menu')} title={t('Menu')}><Menu aria-hidden /></Button>}>
+              trigger={<Button type="button" variant="outline" className="shrink-0 data-[state=open]:bg-muted" aria-label={t('Workspace menu')}>
+                <Menu aria-hidden /><span className="hidden sm:inline">{t('Workspace menu')}</span>
+              </Button>}
+              footer={<Button type="button" variant="ghost" className="w-full justify-start text-destructive hover:bg-destructive/10"
+                onClick={() => { logout(); navigate('/login'); }}><LogOut aria-hidden /> {t('Sign out')}</Button>}>
+              <div className="mb-5 flex items-center gap-3 rounded-xl border border-border bg-muted/50 p-3">
+                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-mint text-primary"><UserRound className="size-5" aria-hidden /></span>
+                <div className="min-w-0 wrap-anywhere">
+                  <p className="font-bold">{user.name}</p>
+                  <p className="text-sm text-muted-foreground">{t(ROLE_LABELS[user.role])}</p>
+                </div>
+              </div>
               {user.role === 'ADMIN' && (
-                <nav aria-label={t('More destinations')} className="mb-4 grid gap-1 lg:hidden">
+                <nav aria-label={t('More destinations')} className="mb-5 grid gap-1 border-b border-border pb-4 lg:hidden">
+                  <p className="mb-1 text-sm font-bold">{t('More destinations')}</p>
                   {destinations.filter((item) => !bottomNav.includes(item)).map(({ to, label, icon: Icon }) => (
                     <NavLink key={to} to={to} onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-bold hover:bg-muted aria-[current=page]:bg-mint">
                       <Icon className="size-4" aria-hidden /> {t(label)}
@@ -121,8 +134,9 @@ export function AppShell() {
                   ))}
                 </nav>
               )}
-              <div className="space-y-4">
-                <p className="wrap-anywhere font-bold">{user.name}</p>
+              <section aria-labelledby="workspace-preferences" className="space-y-3">
+                <h3 id="workspace-preferences" className="text-sm font-bold">{t('Preferences')}</h3>
+                <div className="rounded-xl border border-border px-3 py-2 [&_label]:flex [&_label]:justify-between"><LanguageSelector /></div>
                 {isDemoSession && (
                   <label className="block text-sm font-bold">
                     {t('Try another demo role')}
@@ -136,10 +150,8 @@ export function AppShell() {
                     </select>
                   </label>
                 )}
-                <LanguageSelector />
-                <ConnectionDetails />
-                <Button type="button" variant="outline" onClick={() => { logout(); navigate('/login'); }}><LogOut aria-hidden /> {t('Sign out')}</Button>
-              </div>
+              </section>
+              <div className="mt-5 border-t border-border pt-5"><ConnectionDetails /></div>
             </Sheet>
           </div>
           <nav aria-label={t('Dashboard navigation')} className="hidden flex-wrap gap-1 border-t border-border/70 px-3 py-1.5 lg:flex">
@@ -155,21 +167,13 @@ export function AppShell() {
         <Outlet />
       </main>
       <footer className="mt-10 border-t border-border bg-card sm:mt-16 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0">
-        <div className="mx-auto grid max-w-app gap-5 px-4 py-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-8 sm:px-6 sm:py-6">
+        <div className="mx-auto max-w-app px-4 py-5 sm:px-6 sm:py-6">
           <div className="space-y-1">
             <Brand />
             <p className="max-w-xs text-sm leading-relaxed text-muted-foreground">
               {t('Aashray gets donated blankets and jackets to shelters that need them.')}
             </p>
           </div>
-          <nav aria-label={t('Footer navigation')} className="grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-x-5 sm:grid-cols-2">
-            {destinations.map(({ to, label, end }) => (
-              <NavLink key={to} to={to} end={end}
-                className="inline-flex min-h-11 items-center rounded-sm text-sm font-medium text-muted-foreground underline-offset-4 hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:text-primary">
-                {t(label)}
-              </NavLink>
-            ))}
-          </nav>
         </div>
       </footer>
       <nav aria-label={t('Dashboard navigation')} className="workspace-bottom-nav app-navbar fixed inset-x-3 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-lg gap-0.5 p-1 lg:hidden">

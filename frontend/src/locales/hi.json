@@ -445,5 +445,9 @@
   "The shelter confirmed all {{quantity}} units.": "आश्रय ने सभी {{quantity}} इकाइयों की पुष्टि की।",
   "Bundle QR code": "बंडल का क्यूआर कोड",
   "Copy pickup code": "पिकअप कोड कॉपी करें",
-  "Pickup code copied": "पिकअप कोड कॉपी हो गया"
+  "Pickup code copied": "पिकअप कोड कॉपी हो गया",
+  "Preferences": "प्राथमिकताएँ",
+  "Checking connection…": "कनेक्शन की जाँच हो रही है…",
+  "Connected": "कनेक्शन सक्रिय है",
+  "Could not connect": "कनेक्शन नहीं हो सका"
 }

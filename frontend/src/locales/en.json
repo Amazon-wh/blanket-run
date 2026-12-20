@@ -445,5 +445,9 @@
   "The shelter confirmed all {{quantity}} units.": "The shelter confirmed all {{quantity}} units.",
   "Bundle QR code": "Bundle QR code",
   "Copy pickup code": "Copy pickup code",
-  "Pickup code copied": "Pickup code copied"
+  "Pickup code copied": "Pickup code copied",
+  "Preferences": "Preferences",
+  "Checking connection…": "Checking connection…",
+  "Connected": "Connected",
+  "Could not connect": "Could not connect"
 }
