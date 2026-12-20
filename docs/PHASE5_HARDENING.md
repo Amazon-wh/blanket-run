@@ -1,4 +1,4 @@
-# BlanketRun Phase 5 — Observability, Rate Limiting & Security Hardening
+# Aashray Phase 5 — Observability, Rate Limiting & Security Hardening
 
 ## 1. Structured JSON Logging & Request Correlation
 - `backend/src/utils/requestContext.ts` uses Node.js `AsyncLocalStorage` to propagate `awsRequestId`, `requestId`, `route`, and `method`.

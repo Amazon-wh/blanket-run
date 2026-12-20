@@ -1,6 +1,6 @@
-# Blanket Run --- Implementation Guide
+# Aashray --- Implementation Guide
 
-This document describes a practical implementation plan for Blanket Run
+This document describes a practical implementation plan for Aashray
 using **React, Node.js, Express, and Amazon DynamoDB**. It covers the
 system boundaries, DynamoDB access patterns, transactional inventory
 logic, API contracts, frontend modules, matching and routing, real-time

@@ -1,6 +1,6 @@
-# Blanket Run — Backend (Phase 0, Track B)
+# Aashray — Backend (Phase 0, Track B)
 
-Stateless, modular Node.js + TypeScript + Express backend for **Blanket Run**, supporting both local development (`src/server.ts`) and AWS Lambda via `serverless-http` (`src/lambda.ts`).
+Stateless, modular Node.js + TypeScript + Express backend for **Aashray**, supporting both local development (`src/server.ts`) and AWS Lambda via `serverless-http` (`src/lambda.ts`).
 
 ## Architecture & Module Responsibilities
 

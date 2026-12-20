@@ -1,4 +1,4 @@
-# Blanket Run — API Contracts (`/api/v1`)
+# Aashray — API Contracts (`/api/v1`)
 
 > **Phase 0 Contract Document (Track C & Track B Alignment)**
 > Derived from [README.md](../README.md), [IMPLEMENTATION.md](../IMPLEMENTATION.md), and [PLAN.MD](../PLAN.MD).

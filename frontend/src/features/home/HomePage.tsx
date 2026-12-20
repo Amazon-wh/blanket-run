@@ -75,10 +75,10 @@ export function HomePage() {
   return (
     <>
       <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-card focus:p-3">{t('Skip to content')}</a>
-      <header className="border-b border-border">
-        <nav aria-label={t('Main navigation')} className="mx-auto flex max-w-[82rem] flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-8">
+      <header className="mx-auto max-w-app px-4 pt-3 sm:px-6 sm:pt-5">
+        <nav aria-label={t('Main navigation')} className="app-navbar flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-4">
           <Brand />
-          <div className="flex flex-wrap items-center gap-2 sm:gap-4">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <a href="#how-it-works" className="hidden min-h-11 items-center rounded-lg px-2 text-sm font-bold hover:text-primary md:inline-flex">{t('How it works')}</a>
             <LanguageSelector />
             {!isCheckingAuth && <Button asChild variant="outline"><Link to={accountLink}>{t(accountLabel)} <ArrowUpRight aria-hidden /></Link></Button>}
@@ -103,13 +103,13 @@ export function HomePage() {
               />
             ))}
           </div>}
-          <div className="mx-auto grid max-w-[82rem] items-center gap-7 px-4 pt-7 pb-12 sm:px-8 sm:pt-9 lg:grid-cols-[0.85fr_1.15fr] lg:gap-10 lg:pb-16">
+          <div className="mx-auto grid max-w-app items-center gap-7 px-4 pt-7 pb-12 sm:px-6 sm:pt-9 lg:grid-cols-[0.85fr_1.15fr] lg:gap-10 lg:pb-16">
             <m.div initial={reduced ? false : { opacity: 0.75, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} className="relative z-20 py-5 sm:py-8">
               <h1 className="max-w-[12ch] text-[clamp(3.15rem,6.1vw,6.2rem)] leading-[0.96] font-semibold tracking-[-0.049em] text-balance">
                 {t('Help someone')} <span className="block text-primary">{t('stay warm.')}</span>
               </h1>
               <p className="mt-5 max-w-[36ch] text-lg leading-relaxed text-muted-foreground sm:text-xl">
-                {t('Blanket Run gets donated blankets and jackets to shelters that need them.')}
+                {t('Aashray gets donated blankets and jackets to shelters that need them.')}
               </p>
               <div className="mt-7 flex flex-wrap items-center gap-3">
                 <Button asChild className="min-h-12 px-5"><Link to="/login#demo">{t('Try the demo')} <ArrowRight aria-hidden /></Link></Button>
@@ -148,7 +148,7 @@ export function HomePage() {
         </section>
 
         <section id="how-it-works" className="scroll-mt-4 border-y border-border bg-card">
-          <div className="mx-auto max-w-[82rem] px-4 py-10 sm:px-8 sm:py-14">
+          <div className="mx-auto max-w-app px-4 py-10 sm:px-6 sm:py-14">
             <h2 className="text-3xl font-semibold tracking-tight sm:text-5xl">{t('From your home to a shelter')}</h2>
             <ol className="mt-5 divide-y divide-border sm:mt-7">
               {steps.map(({ id, title, description, icon: Icon, color }) => (
@@ -165,7 +165,7 @@ export function HomePage() {
           </div>
         </section>
 
-        <section className="mx-auto max-w-[82rem] px-4 py-9 sm:px-8 sm:py-12">
+        <section className="mx-auto max-w-app px-4 py-9 sm:px-6 sm:py-12">
           <div className="flex flex-wrap items-center justify-between gap-5 rounded-[1.8rem] bg-primary p-6 text-primary-foreground sm:p-9">
             <div>
               <h2 className="text-2xl font-semibold sm:text-4xl">{t('See how a delivery comes together')}</h2>
@@ -175,7 +175,7 @@ export function HomePage() {
           </div>
         </section>
       </main>
-      <footer className="mx-auto max-w-[82rem] px-4 pb-8 sm:px-8"><Brand /></footer>
+      <footer className="mx-auto max-w-app px-4 pb-8 sm:px-6"><Brand /></footer>
     </>
   );
 }

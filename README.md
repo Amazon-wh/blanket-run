@@ -1,10 +1,10 @@
-# Blanket Run
+# Aashray
 
 > **A smart winter-relief logistics and resource orchestration
 > platform** that connects donors, collection centres, volunteers, and
 > shelters to move blankets and jackets where they are needed most.
 
-Blanket Run is designed to solve a coordination problem: donated goods
+Aashray is designed to solve a coordination problem: donated goods
 may exist, shelters may urgently need them, and volunteers may be
 available, but without a shared operational system, supplies can be
 misplaced, duplicated, delayed, or sent to places that do not need them.
@@ -54,7 +54,7 @@ progress.
 
 ## Solution
 
-Blanket Run provides a shared logistics workflow:
+Aashray provides a shared logistics workflow:
 
 **Donate → Verify → Inventory → Match → Reserve → Pick up → Deliver →
 Confirm**

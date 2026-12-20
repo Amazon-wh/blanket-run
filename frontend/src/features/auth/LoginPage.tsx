@@ -68,15 +68,15 @@ export function LoginPage() {
 
   return (
     <>
-      <header className="border-b border-border">
-        <div className="mx-auto flex max-w-[82rem] flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-8">
+      <header className="mx-auto max-w-app px-4 pt-3 sm:px-6 sm:pt-5">
+        <div className="app-navbar flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-4">
           <Brand />
           <div className="flex flex-wrap items-center gap-3"><LanguageSelector />
             <Button asChild variant="outline"><Link to={demoMode ? '/login' : '/login#demo'} state={location.state}>{t(demoMode ? 'Sign in' : 'Try the demo')}</Link></Button>
           </div>
         </div>
       </header>
-      {demoMode ? <main id="demo" tabIndex={-1} aria-labelledby="demo-title" className="mx-auto max-w-[82rem] px-4 py-7 outline-none sm:px-8 sm:py-12">
+      {demoMode ? <main id="demo" tabIndex={-1} aria-labelledby="demo-title" className="mx-auto max-w-app px-4 py-7 outline-none sm:px-6 sm:py-12">
         <h1 id="demo-title" className="text-4xl font-semibold tracking-tight sm:text-6xl">{t('Try the demo')}</h1>
         <p className="mt-2 max-w-lg text-lg text-muted-foreground">{t('Choose a role to explore with sample data. Demo changes stay in this tab.')}</p>
         <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -96,7 +96,7 @@ export function LoginPage() {
             </Button>
           ))}
         </div>
-      </main> : <main className="mx-auto grid max-w-[66rem] items-stretch gap-5 px-4 py-8 sm:px-8 sm:py-12 lg:grid-cols-[1fr_0.85fr]">
+      </main> : <main className="mx-auto grid max-w-[60rem] items-stretch gap-5 px-4 py-8 sm:px-8 sm:py-12 lg:grid-cols-[1fr_0.85fr]">
         <div className="overflow-hidden rounded-[1.7rem] bg-mint"><ReliefPoster stage="pack" decorative className="aspect-[2] lg:aspect-square" /></div>
         <Card className="p-5 sm:p-7">
           <h1 className="text-4xl font-semibold tracking-tight">{t('Sign in')}</h1>

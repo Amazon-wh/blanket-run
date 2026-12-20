@@ -132,7 +132,7 @@ export async function apiRequest<T>(
     });
   } catch (err) {
     throw new ApiClientError(
-      err instanceof Error ? err.message : 'Unable to reach Blanket Run API.',
+      err instanceof Error ? err.message : 'Unable to reach Aashray API.',
       0,
       'NETWORK_ERROR',
     );

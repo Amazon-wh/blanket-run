@@ -1,4 +1,4 @@
-# Blanket Run — Backend Architecture (Phase 0 & Phase 1)
+# Aashray — Backend Architecture (Phase 0 & Phase 1)
 
 ## 1. Execution Model (Local & AWS Lambda Parity)
 

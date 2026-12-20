@@ -1,4 +1,4 @@
-# BlanketRun AWS Cloud Setup
+# Aashray AWS Cloud Setup
 
 ## 1. Architecture Overview
 

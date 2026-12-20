@@ -100,59 +100,63 @@ export function AppShell() {
   return (
     <div className="min-h-screen">
       <a href="#workspace-main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-card focus:p-3">{t('Skip to dashboard')}</a>
-      <header className="workspace-controls border-b border-border bg-card">
-        <div className="mx-auto flex min-h-14 max-w-[84rem] items-center justify-between gap-2 px-4 py-2 sm:px-7">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-            <div className="hidden sm:block"><Brand /></div>
-            <span className="text-sm font-bold">{t(ROLE_LABELS[user.role])}</span>
-            {isDemoSession && <Badge className="border-transparent bg-accent">Demo</Badge>}
-          </div>
-          <Sheet open={menuOpen} onOpenChange={setMenuOpen} title={t('Workspace menu')}
-            trigger={<Button type="button" variant="outline" iconOnly aria-label={t('Menu')} title={t('Menu')}><Menu aria-hidden /></Button>}>
-            {user.role === 'ADMIN' && (
-              <nav aria-label={t('More destinations')} className="mb-4 grid gap-1 lg:hidden">
-                {destinations.filter((item) => !bottomNav.includes(item)).map(({ to, label, icon: Icon }) => (
-                  <NavLink key={to} to={to} onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-bold hover:bg-muted aria-[current=page]:bg-mint">
-                    <Icon className="size-4" aria-hidden /> {t(label)}
-                  </NavLink>
-                ))}
-              </nav>
-            )}
-            <div className="space-y-4">
-              <p className="wrap-anywhere font-bold">{user.name}</p>
-              {isDemoSession && (
-                <label className="block text-sm font-bold">
-                  {t('Try another demo role')}
-                  <select className="mt-1 block w-full" value={user.role} onChange={(event) => {
-                    const role = event.target.value as Role;
-                    loginDemoRole(role);
-                    setMenuOpen(false);
-                    navigate(ROLE_HOME_PATH[role]);
-                  }}>
-                    {Object.entries(ROLE_LABELS).map(([role, label]) => <option key={role} value={role}>{t(label)}</option>)}
-                  </select>
-                </label>
-              )}
-              <LanguageSelector />
-              <ConnectionDetails />
-              <Button type="button" variant="outline" onClick={() => { logout(); navigate('/login'); }}><LogOut aria-hidden /> {t('Sign out')}</Button>
+      <header className="workspace-controls mx-auto max-w-app px-4 pt-3 sm:px-6 sm:pt-5">
+        <div className="app-navbar">
+          <div className="flex min-h-14 items-center justify-between gap-2 px-3 py-2 sm:px-4">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
+              <Brand />
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:border-l sm:border-border sm:pl-3">
+                <span className="text-xs leading-tight font-semibold text-muted-foreground sm:text-sm">{t(ROLE_LABELS[user.role])}</span>
+                {isDemoSession && <Badge className="border-transparent bg-accent px-1.5 py-0.5">Demo</Badge>}
+              </div>
             </div>
-          </Sheet>
+            <Sheet open={menuOpen} onOpenChange={setMenuOpen} title={t('Workspace menu')}
+              trigger={<Button type="button" variant="ghost" iconOnly className="shrink-0 bg-muted/65" aria-label={t('Menu')} title={t('Menu')}><Menu aria-hidden /></Button>}>
+              {user.role === 'ADMIN' && (
+                <nav aria-label={t('More destinations')} className="mb-4 grid gap-1 lg:hidden">
+                  {destinations.filter((item) => !bottomNav.includes(item)).map(({ to, label, icon: Icon }) => (
+                    <NavLink key={to} to={to} onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-bold hover:bg-muted aria-[current=page]:bg-mint">
+                      <Icon className="size-4" aria-hidden /> {t(label)}
+                    </NavLink>
+                  ))}
+                </nav>
+              )}
+              <div className="space-y-4">
+                <p className="wrap-anywhere font-bold">{user.name}</p>
+                {isDemoSession && (
+                  <label className="block text-sm font-bold">
+                    {t('Try another demo role')}
+                    <select className="mt-1 block w-full" value={user.role} onChange={(event) => {
+                      const role = event.target.value as Role;
+                      loginDemoRole(role);
+                      setMenuOpen(false);
+                      navigate(ROLE_HOME_PATH[role]);
+                    }}>
+                      {Object.entries(ROLE_LABELS).map(([role, label]) => <option key={role} value={role}>{t(label)}</option>)}
+                    </select>
+                  </label>
+                )}
+                <LanguageSelector />
+                <ConnectionDetails />
+                <Button type="button" variant="outline" onClick={() => { logout(); navigate('/login'); }}><LogOut aria-hidden /> {t('Sign out')}</Button>
+              </div>
+            </Sheet>
+          </div>
+          <nav aria-label={t('Dashboard navigation')} className="hidden flex-wrap gap-1 border-t border-border/70 px-3 py-1.5 lg:flex">
+            {destinations.map(({ to, label, icon: Icon, end }) => (
+              <NavLink key={to} to={to} end={end} className="flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-bold text-muted-foreground hover:bg-muted aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground">
+                <Icon className="size-4" aria-hidden /> {t(label)}
+              </NavLink>
+            ))}
+          </nav>
         </div>
-        <nav aria-label={t('Dashboard navigation')} className="mx-auto hidden max-w-[84rem] flex-wrap gap-1 px-7 pb-2 lg:flex">
-          {destinations.map(({ to, label, icon: Icon, end }) => (
-            <NavLink key={to} to={to} end={end} className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-bold text-muted-foreground hover:bg-muted aria-[current=page]:bg-mint aria-[current=page]:text-primary">
-              <Icon className="size-4" aria-hidden /> {t(label)}
-            </NavLink>
-          ))}
-        </nav>
       </header>
-      <main id="workspace-main" tabIndex={-1} className="workspace-content mx-auto max-w-[84rem] px-4 pt-5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] outline-none sm:px-7 sm:pt-7 lg:pb-7">
+      <main id="workspace-main" tabIndex={-1} className="workspace-content mx-auto max-w-app px-4 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))] outline-none sm:px-6 sm:pt-7 lg:pb-7">
         <Outlet />
       </main>
-      <nav aria-label={t('Dashboard navigation')} className="workspace-bottom-nav fixed inset-x-0 bottom-0 z-30 flex border-t border-border bg-card px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] lg:hidden">
+      <nav aria-label={t('Dashboard navigation')} className="workspace-bottom-nav app-navbar fixed inset-x-3 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-lg gap-0.5 p-1 lg:hidden">
         {bottomNav.map(({ to, label, icon: Icon, end }) => (
-          <NavLink key={to} to={to} end={end} className="flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg px-1 text-center text-xs leading-tight font-bold text-muted-foreground hover:bg-muted aria-[current=page]:bg-mint aria-[current=page]:text-primary">
+          <NavLink key={to} to={to} end={end} className="flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1 text-center text-xs leading-tight font-bold text-muted-foreground hover:bg-muted aria-[current=page]:bg-mint aria-[current=page]:text-primary">
             <Icon className="size-[18px] shrink-0" aria-hidden />
             <span className="wrap-anywhere">{t(mobileLabels[to] ?? label)}</span>
           </NavLink>

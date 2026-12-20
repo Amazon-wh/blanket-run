@@ -1,4 +1,4 @@
-# Blanket Run — Hackathon Execution & Task Distribution Plan
+# Aashray — Hackathon Execution & Task Distribution Plan
 
 > **Source of truth:** Derived from [README.md](./README.md) and [IMPLEMENTATION.md](./IMPLEMENTATION.md).
 > **Core Principle:** Build a correct, end-to-end **Donate → Verify → Inventory → Match → Reserve → Pick up → Deliver → Confirm** workflow first. A working, race-condition-safe logistics loop beats half-finished extra features every time.

@@ -1,4 +1,4 @@
-# BlanketRun Realtime & Async Event Infrastructure (Track D Phase 4)
+# Aashray Realtime & Async Event Infrastructure (Track D Phase 4)
 
 ## 1. Architecture Overview
 
