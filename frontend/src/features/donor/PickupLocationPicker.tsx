@@ -41,15 +41,50 @@ export function PickupLocationPicker({ value, onChange, useMock }: {
     const instance = L.map(host.current, { scrollWheelZoom: false, maxZoom: 19 })
       .setView(initial ? toLatLng(initial) : patna, initial ? 16 : 13);
     instance.attributionControl.setPrefix(false);
-    const webgl = document.createElement('canvas').getContext('webgl2');
-    if (webgl) {
-      webgl.getExtension('WEBGL_lose_context')?.loseContext();
-      maplibreGL({ style: 'https://tiles.openfreemap.org/styles/liberty' }).addTo(instance);
-    } else {
+    let loadTimeout: number | undefined;
+    let fallbackAdded = false;
+    const addOsmFallback = () => {
+      if (fallbackAdded) return;
+      fallbackAdded = true;
+      window.clearTimeout(loadTimeout);
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
       }).addTo(instance);
+    };
+    const webgl = document.createElement('canvas').getContext('webgl2');
+    if (webgl) {
+      webgl.getExtension('WEBGL_lose_context')?.loseContext();
+      let basemap: ReturnType<typeof maplibreGL> | undefined;
+      let loaded = false;
+      const switchToFallback = () => {
+        if (loaded || fallbackAdded) return;
+        if (basemap) {
+          try { instance.removeLayer(basemap); } catch { /* ignore cleanup errors */ }
+          basemap = undefined;
+        }
+        addOsmFallback();
+      };
+      try {
+        basemap = maplibreGL({ style: 'https://tiles.openfreemap.org/styles/liberty' }).addTo(instance);
+        const glMap = basemap.getMaplibreMap();
+        glMap.once('load', () => {
+          loaded = true;
+          window.clearTimeout(loadTimeout);
+        });
+        glMap.on('error', () => {
+          if (!loaded) switchToFallback();
+        });
+        loadTimeout = window.setTimeout(() => {
+          if (!loaded) switchToFallback();
+        }, 12000);
+      } catch {
+        switchToFallback();
+      }
+    } else {
+      addOsmFallback();
     }
+    const observer = new ResizeObserver(() => instance.invalidateSize({ pan: false }));
+    observer.observe(host.current);
     const setPin = ({ lat, lng }: L.LatLng) => {
       setDraft({ label: '', location: { latitude: lat, longitude: lng } });
       listener.current(null);
@@ -66,6 +101,8 @@ export function PickupLocationPicker({ value, onChange, useMock }: {
     map.current = instance;
     marker.current = pin;
     return () => {
+      observer.disconnect();
+      window.clearTimeout(loadTimeout);
       searchVersion.current += 1;
       instance.remove();
       map.current = null;
