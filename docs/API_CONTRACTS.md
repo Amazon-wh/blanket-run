@@ -115,11 +115,29 @@ Public liveness check for local dev, API Gateway + Lambda, and frontend connecti
   ],
   "fulfilmentMethod": "PICKUP",
   "pickupLocation": { "latitude": 25.5941, "longitude": 85.1376 },
-  "photoKeys": ["donations/U101/photo-1.jpg"],
+  "pickupLabel": "Patna Junction",
+  "photos": [{ "objectKey": "donations/U101/photo-1.jpg" }],
   "notes": "Packed in labelled bags"
 }
 ```
 - **Response `201`:** `Donation` (`status: "CREATED"`)
+
+New donations require one to five distinct uploaded photos. The donation event processor generates a staff-only photo overview after submission. Set the optional `photoOverviewLanguage` to `en` or `hi` to choose the summary language. Older donations can still be read without photos.
+
+### `POST /donations/pickup-search`
+
+- **Access** `DONOR`
+- Send `{ query, language }` and receive up to five `{ label, location }` results in `data`. If search is unavailable, donors can position the map pin manually.
+
+### `GET /donations/:id/photo-overview`
+
+- **Access** Administrator or a collection-centre operator with access to the donation.
+- Returns the automatic photo overview in `data`, or `null` if none is available. Donation submission and manual inspection can proceed while the overview is generated.
+
+### `GET /donations/:id/photos`
+
+- **Access** Donor owner, administrator, or a collection-centre operator with a centre assignment. After a donation is assigned, the operator must belong to that centre.
+- Returns private photo URLs in `data` with a five-minute expiry. The response uses `Cache-Control: no-store`.
 
 ### `GET /donations/my`
 - **Access:** `DONOR`

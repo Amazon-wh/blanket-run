@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -19,14 +20,22 @@ export function SectionTitle({ title, description, icon: Icon, action }: { title
   );
 }
 
-export function Journey({ steps, current }: { steps: readonly string[]; current: number }) {
+export function Journey({ steps, current, variant = 'inline' }: {
+  steps: readonly string[]; current: number; variant?: 'inline' | 'wizard';
+}) {
   const { t } = useTranslation();
+  const wizard = variant === 'wizard';
   return (
-    <ol className="flex flex-wrap gap-x-4 gap-y-2 border-y border-border py-3">
+    <ol className={wizard ? 'grid auto-cols-fr grid-flow-col gap-1.5 border-b border-border bg-background/60 px-3 py-3 sm:gap-2 sm:px-6' : 'flex flex-wrap gap-x-4 gap-y-2 border-y border-border py-3'}>
       {steps.map((label, index) => (
-        <li key={label} aria-current={index === current ? 'step' : undefined} className={cn('flex items-center gap-2 text-sm font-bold', index > current && 'text-muted-foreground')}>
+        <li key={label} aria-current={index === current ? 'step' : undefined} className={cn(
+          'flex min-w-0 items-center font-bold',
+          wizard ? 'flex-col gap-1.5 rounded-xl px-1 py-2 text-center text-xs leading-tight sm:flex-row sm:gap-2 sm:px-2 sm:text-start sm:text-sm' : 'gap-2 text-sm',
+          wizard && index === current && 'bg-mint text-primary',
+          index > current && 'text-muted-foreground',
+        )}>
           <span aria-hidden className={cn('grid size-7 shrink-0 place-items-center rounded-full bg-muted text-xs', index < current && 'bg-mint', index === current && 'bg-primary text-primary-foreground')}>
-            {index + 1}
+            {wizard && index < current ? <Check className="size-4" /> : index + 1}
           </span>
           {t(label)}
         </li>

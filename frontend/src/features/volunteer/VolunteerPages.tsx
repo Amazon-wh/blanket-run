@@ -5,6 +5,7 @@ import { Localized } from '../../locales/i18n';
 import { Truck, ClipboardList, Package, ArrowRight, Route, MapPin, RefreshCw, ScanLine, Save, PackageCheck } from 'lucide-react';
 import { Card } from '../../components/ui/surfaces';
 import { PageIntro } from '../../components/PageIntro';
+import { Dialog } from '../../components/ui/dialog';
 import { Button } from '../../components/ui/button';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -252,8 +253,12 @@ function PickupForm({ busy, onPickup }: { busy: boolean; onPickup: (token: strin
 }
 
 export function VolunteerTaskDetailPage() {
-  const { t } = useTranslation();
   const { id = '' } = useParams();
+  return <VolunteerTaskDetail key={id} id={id} />;
+}
+
+function VolunteerTaskDetail({ id }: { id: string }) {
+  const { t } = useTranslation();
   const { user, isDemoSession } = useAuth();
   const actorId = user?.userId ?? '';
   const api = useMemo(() => dispatchApi(isDemoSession, actorId), [isDemoSession, actorId]);
@@ -262,31 +267,78 @@ export function VolunteerTaskDetailPage() {
   const [now, setNow] = useState(Date.now);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelError, setCancelError] = useState('');
+  const [needsSync, setNeedsSync] = useState(false);
+  const actionPending = useRef(false);
+  const readVersion = useRef(0);
   const receiptKey = useRef({ fingerprint: '', key: '' });
 
-  const refresh = useCallback(async () => setTask(await api.task(id)), [api, id]);
+  const refresh = useCallback(async () => {
+    const version = ++readVersion.current;
+    const latest = await api.task(id);
+    if (version === readVersion.current) {
+      setTask(latest);
+      setNeedsSync(false);
+    }
+  }, [api, id]);
 
-  useEffect(() => {
-    void refresh().catch((err: unknown) => setError(dispatchError(err))).finally(() => setLoading(false));
+  const reload = useCallback(async () => {
+    if (actionPending.current) return;
+    try {
+      await refresh();
+      setError('');
+    } catch (err) {
+      setError(dispatchError(err));
+    } finally {
+      setLoading(false);
+    }
   }, [refresh]);
-  useRealtimeRefresh(() => { void refresh().catch((err: unknown) => setError(dispatchError(err))); }, [
-    'delivery.assigned', 'delivery.status',
-  ]);
+
+  useEffect(() => { void reload(); }, [reload]);
+  useRealtimeRefresh(() => { void reload(); }, ['delivery.assigned', 'delivery.status']);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
 
-  async function run(action: () => Promise<unknown>) {
+  const unpicked = task?.status === 'ASSIGNED' || task?.status === 'PICKUP_PENDING';
+  const seconds = task ? Math.max(0, Math.ceil((Date.parse(task.expiresAt) - now) / 1000)) : 0;
+  const canCancel = unpicked && seconds > 0;
+  useEffect(() => {
+    if (canCancel || busy) return;
+    setCancelOpen(false);
+    if (!unpicked) return;
+    void reload();
+    const timer = window.setInterval(() => { void reload(); }, 15000);
+    return () => window.clearInterval(timer);
+  }, [busy, canCancel, reload, unpicked]);
+
+  async function run(action: () => Promise<unknown>, cancellation = false) {
+    if (actionPending.current || needsSync) return;
+    actionPending.current = true;
+    ++readVersion.current;
     setBusy(true);
     setError('');
+    setCancelError('');
+    let succeeded = false;
     try {
       await action();
-      await refresh();
+      succeeded = true;
+      if (cancellation) {
+        setTask((current) => current && { ...current, status: 'CANCELLED', remainingQuantity: 0 });
+        setCancelOpen(false);
+      }
     } catch (err) {
-      setError(dispatchError(err));
-      void refresh().catch(() => {});
+      (cancellation ? setCancelError : setError)(dispatchError(err));
+    }
+    try {
+      await refresh();
+    } catch {
+      setNeedsSync(true);
+      setError(t(succeeded ? 'Delivery updated. Refresh to see the latest details.' : 'Could not check the delivery status. Refresh before trying again.'));
     } finally {
+      actionPending.current = false;
       setBusy(false);
     }
   }
@@ -303,47 +355,65 @@ export function VolunteerTaskDetailPage() {
     });
   }
 
-  const seconds = task ? Math.max(0, Math.ceil((Date.parse(task.expiresAt) - now) / 1000)) : 0;
+  const actionsDisabled = busy || needsSync;
   return (
     <div className="space-y-4">
-      <Link className="text-sm underline" to="/volunteer/tasks">Back to my deliveries</Link>
+      <Link className="text-sm underline" to="/volunteer/tasks">{t('Back to my deliveries')}</Link>
       <PageIntro title="Delivery details" description="Pick up the supplies, then record what you drop off." icon={Truck} />
-      {loading && <p role="status">Loading delivery…</p>}
+      {loading && <p role="status">{t('Loading delivery…')}</p>}
+      {!loading && !task && <Button variant="outline" onClick={() => void reload()}>{t('Refresh delivery')}</Button>}
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {task && (
         <div className="work-grid">
         <section className="paper-panel space-y-5 p-4 sm:p-6">
           <SectionTitle title="Delivery progress" description="Scan the bundle at pickup. After drop-off, record what you handed over so the shelter can confirm it." action={<div className="flex flex-wrap items-center gap-2">
             <StatusBadge value={task.status} />
-            <Button variant="outline" iconOnly aria-label={t('Refresh delivery')} title={t('Refresh delivery')} disabled={busy} onClick={() => void run(async () => {})}><RefreshCw aria-hidden /></Button>
+            <Button variant="outline" iconOnly aria-label={t('Refresh delivery')} title={t('Refresh delivery')} disabled={busy} onClick={() => void reload()}><RefreshCw aria-hidden /></Button>
           </div>} />
-          <Journey steps={deliverySteps} current={task.status === 'ASSIGNED' ? 0 : task.status === 'PICKUP_PENDING' ? 1 : task.status === 'IN_TRANSIT' ? task.pendingReceipt ? 3 : 2 : task.status === 'DELIVERED' ? 4 : -1} />
+          {(unpicked || task.status === 'IN_TRANSIT' || task.status === 'DELIVERED') && <Journey steps={deliverySteps} current={task.status === 'ASSIGNED' ? 0 : task.status === 'PICKUP_PENDING' ? 1 : task.status === 'IN_TRANSIT' ? task.pendingReceipt ? 3 : 2 : task.status === 'DELIVERED' ? 4 : -1} />}
           <div className="flex flex-wrap items-center gap-2 font-bold"><Package className="size-5" aria-hidden />{task.quantity} × {t(task.itemType)}</div>
-          {(task.status === 'ASSIGNED' || task.status === 'PICKUP_PENDING') && (
+          {unpicked && (
             <>
-              <p className="text-sm">{seconds ? `Pickup due in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : 'Pickup deadline passed.'}</p>
-              <div className="flex flex-wrap gap-2">
-                {task.status === 'ASSIGNED' && <Button disabled={busy || !seconds}
-                  onClick={() => void run(() => api.reservation(task, 'confirm'))}>{t('Accept delivery')}</Button>}
-                <Button variant="outline" disabled={busy} onClick={() => void run(() => api.reservation(task, 'cancel'))}>{t('Cancel delivery')}</Button>
-              </div>
-              {task.status === 'PICKUP_PENDING' && seconds > 0 && <PickupForm busy={busy} onPickup={(token) => void run(() => api.pickup(id, token))} />}
+              <p className="text-sm">{seconds ? t('Pickup due in {{time}}', { time: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` }) : t('The pickup window has ended. Dispatch will release the reservation.')}</p>
+              {seconds > 0 && <>
+                <p className="text-sm">{t(task.status === 'ASSIGNED' ? 'Accept this reservation when you are ready to collect the supplies.' : 'Verify the bundle at the collection centre before you leave.')}</p>
+                {task.status === 'ASSIGNED' && <Button disabled={actionsDisabled} onClick={() => void run(() => api.reservation(task, 'confirm'))}>{t('Accept delivery')}</Button>}
+                {task.status === 'PICKUP_PENDING' && <PickupForm busy={actionsDisabled} onPickup={(token) => void run(() => api.pickup(id, token))} />}
+                <div><Button variant="ghost" disabled={actionsDisabled} onClick={() => { setCancelError(''); setCancelOpen(true); }}>{t('Cancel delivery')}</Button></div>
+              </>}
             </>
           )}
+          <Dialog open={cancelOpen && (canCancel || busy)} busy={busy} onClose={() => setCancelOpen(false)}
+            initialFocusSelector="[data-keep-delivery]" title={t('Cancel this delivery?')}
+            description={t('Cancelling releases the reservation so dispatch can assign the supplies again.')}>
+            <p className="mb-4 text-sm font-semibold">{task.quantity} × {t(task.itemType)} · {t('Collection centre')} {task.centerId}</p>
+            {cancelError && <p role="alert" className="mb-3 text-sm text-red-700">{cancelError}</p>}
+            {needsSync && <Button variant="outline" onClick={() => void reload()}>{t('Refresh delivery')}</Button>}
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button data-keep-delivery variant="outline" disabled={busy} onClick={() => setCancelOpen(false)}>{t('Keep delivery')}</Button>
+              <Button variant="destructive" disabled={actionsDisabled || !canCancel}
+                onClick={() => void run(() => api.reservation(task, 'cancel'), true)}>{t(busy ? 'Cancelling…' : 'Confirm cancellation')}</Button>
+            </div>
+          </Dialog>
           {task.status === 'IN_TRANSIT' && (
             <>
-              <p className="text-sm">{task.deliveredQuantity} received · {task.remainingQuantity} still with you</p>
-              {task.reallocationRequired && <p role="status" className="text-sm text-amber-800">Dispatch is arranging a new shelter for the remaining units. Keep them in your custody.</p>}
-              {task.pendingReceipt ? <p className="text-sm">Awaiting shelter confirmation for {task.pendingReceipt.reportedQuantity} {task.pendingReceipt.reportedQuantity === 1 ? 'unit' : 'units'}.</p> : !task.reallocationRequired &&
+              <p className="text-sm">{t('{{received}} confirmed by the shelter · {{remaining}} awaiting confirmation or still with you', { received: task.deliveredQuantity, remaining: task.remainingQuantity })}</p>
+              {task.reallocationRequired && <p role="status" className="text-sm text-amber-800">{t('Dispatch is arranging a new shelter for the remaining supplies. Keep them with you.')}</p>}
+              {task.pendingReceipt ? <p className="text-sm">{t('The shelter is reviewing your drop-off of {{quantity}} units.', { quantity: task.pendingReceipt.reportedQuantity })}</p> : !task.reallocationRequired &&
                 <form onSubmit={report} className="space-y-3">
-                  <label className="block text-sm">{t('Items dropped off')}<input className={input} name="quantity" type="number" min={1}
-                    max={task.remainingQuantity} defaultValue={task.remainingQuantity} key={task.remainingQuantity} required /></label>
-                  <label className="block text-sm">{t('Drop-off notes')}<textarea className={input} name="notes" maxLength={500} /></label>
-                  <Button disabled={busy}><PackageCheck aria-hidden /> {t('Report drop-off')}</Button>
+                  <label className="block text-sm">{t('Items dropped off')}<input disabled={actionsDisabled} className={input} name="quantity" type="number" min={1}
+                    max={task.remainingQuantity} defaultValue={task.remainingQuantity} key={`${task.shelterId}:${task.remainingQuantity}`} required /></label>
+                  <label className="block text-sm">{t('Drop-off notes')}<textarea disabled={actionsDisabled} className={input} name="notes" maxLength={500} /></label>
+                  <Button disabled={actionsDisabled}><PackageCheck aria-hidden /> {t('Report drop-off')}</Button>
                 </form>}
+              <p className="text-sm text-muted-foreground">{t('If you cannot complete the delivery, keep any undelivered supplies with you and contact your dispatch coordinator.')}</p>
             </>
           )}
-          {task.status === 'DELIVERED' && <p className="text-sm text-emerald-700">The shelter confirmed all {task.deliveredQuantity} units.</p>}
+          {(task.status === 'CANCELLED' || task.status === 'EXPIRED') && <div className="space-y-3" role="status">
+            <p>{t(task.status === 'CANCELLED' ? 'Delivery cancelled. The supplies are available for reassignment.' : 'Pickup expired. Dispatch has released the reservation.')}</p>
+            <Button asChild><Link to="/volunteer">{t('Find a delivery')}</Link></Button>
+          </div>}
+          {task.status === 'DELIVERED' && <p className="text-sm text-emerald-700">{t('The shelter confirmed all {{quantity}} units.', { quantity: task.deliveredQuantity })}</p>}
         </section>
         <aside className="work-rail">
           <WorkflowSticker variant="ticket" title="Delivery route" icon={Route}>

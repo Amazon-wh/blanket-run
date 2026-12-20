@@ -76,18 +76,13 @@ export class DonationsService {
       throw ApiError.forbidden('Only donors can create donations');
     }
 
-    const attachedKeys: string[] = [];
-    if (input.photos && input.photos.length > 0) {
-      const expectedPrefix = getDonorUploadPrefix(user.userId);
-      for (const photo of input.photos) {
-        if (photo.objectKey.includes('..') || !photo.objectKey.startsWith(expectedPrefix)) {
-          throw ApiError.forbidden('Donation photo objectKey must belong to the authenticated donor');
-        }
-      }
-      const uniqueKeys = Array.from(new Set(input.photos.map((photo) => photo.objectKey)));
-      await this.uploadService.markObjectsAttached(uniqueKeys);
-      attachedKeys.push(...uniqueKeys);
+    if (!input.photos?.length) throw ApiError.badRequest('Attach at least one donation photo');
+    const expectedPrefix = getDonorUploadPrefix(user.userId);
+    const attachedKeys = input.photos.map(({ objectKey }) => objectKey);
+    if (attachedKeys.some((key) => key.includes('..') || !key.startsWith(expectedPrefix))) {
+      throw ApiError.forbidden('Donation photo objectKey must belong to the authenticated donor');
     }
+    await this.uploadService.markObjectsAttached(attachedKeys);
 
     const now = new Date().toISOString();
     const donationId = randomUUID();
@@ -99,7 +94,9 @@ export class DonationsService {
       items: input.items,
       fulfilmentMethod: input.fulfilmentMethod,
       ...(input.pickupLocation ? { pickupLocation: input.pickupLocation } : {}),
-      ...(input.photos && input.photos.length > 0 ? { photos: input.photos } : {}),
+      ...(input.pickupLocation && input.pickupLabel ? { pickupLabel: input.pickupLabel } : {}),
+      photos: input.photos,
+      photoOverviewLanguage: input.photoOverviewLanguage ?? 'en',
       ...(input.notes ? { notes: input.notes } : {}),
       status: 'CREATED',
       createdAt: now,
@@ -166,6 +163,27 @@ export class DonationsService {
     }
 
     throw ApiError.forbidden('You do not have permission to view this donation');
+  }
+
+  async getStaffPhotoOverview(user: AuthenticatedUser, donationId: string) {
+    if (user.role !== 'ADMIN' && user.role !== 'CENTRE_OPERATOR') {
+      throw ApiError.forbidden('Only staff can view donation condition overviews');
+    }
+    const donation = await this.getDonationById(user, donationId);
+    this.assertPhotoAccess(user, donation);
+    return (await this.repo.getPhotoOverview(donationId)) ?? donation.photoOverview ?? null;
+  }
+
+  private assertPhotoAccess(user: AuthenticatedUser, donation: DonationRecord) {
+    if (user.role === 'CENTRE_OPERATOR' && (!user.centerId || (donation.centerId && donation.centerId !== user.centerId))) {
+      throw ApiError.forbidden('You do not have permission to view these donation photos');
+    }
+  }
+
+  async getPhotoLinks(user: AuthenticatedUser, donationId: string) {
+    const donation = await this.getDonationById(user, donationId);
+    this.assertPhotoAccess(user, donation);
+    return Promise.all((donation.photos ?? []).map(({ objectKey }) => this.uploadService.createReadLink(objectKey)));
   }
 
   async updateDonationStatus(

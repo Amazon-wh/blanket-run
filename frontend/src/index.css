@@ -129,6 +129,18 @@
   }
 }
 
+.home-hero-highlight {
+  background: linear-gradient(#f5cf7290, #f5cf7290) left 86% / 100% .28em no-repeat;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  animation: home-highlight-in .46s .18s ease-out both;
+}
+
+@keyframes home-highlight-in {
+  from { background-size: 0 .28em; }
+  to { background-size: 100% .28em; }
+}
+
 .hero-snow { container-type: size; }
 
 .hero-snowflake {
@@ -159,6 +171,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .home-hero-highlight { animation: none; }
   .hero-snow { display: none; }
   *, *::before, *::after {
     scroll-behavior: auto !important;

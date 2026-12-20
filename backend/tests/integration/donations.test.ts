@@ -1,6 +1,11 @@
 import { PutObjectCommand } from '@aws-sdk/client-s3';
 import request from 'supertest';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DynamoRepository } from '../../src/config/dynamodb';
+import { DonationsRepository } from '../../src/modules/donations/donations.repository';
+import { DonationPhotoOverviewProcessor } from '../../src/modules/donations/photo-overview.service';
+import { EventIdempotencyStore } from '../../src/modules/events/events.idempotency';
+import { DOMAIN_EVENT_VERSION } from '../../src/modules/events/events.types';
 import { createTestHarness, type TestHarness } from '../helpers/testApp';
 
 describe('Donations Module Integration Tests', () => {
@@ -83,6 +88,82 @@ describe('Donations Module Integration Tests', () => {
     expect(negQtyRes.status).toBe(422);
   });
 
+  it('requires photos and restricts read links to the donation workflow', async () => {
+    const donor = await harness.signToken('DONOR', 'donor-1');
+    const otherDonor = await harness.signToken('DONOR', 'donor-2');
+    const centre = await harness.signToken('CENTRE_OPERATOR', 'op-1', { 'custom:centerId': 'C101' });
+    const otherCentre = await harness.signToken('CENTRE_OPERATOR', 'op-2', { 'custom:centerId': 'C102' });
+    const volunteer = await harness.signToken('VOLUNTEER', 'vol-1');
+    const payload = {
+      items: [{ itemType: 'BLANKET', quantity: 4, condition: 'GOOD' }],
+      fulfilmentMethod: 'PICKUP',
+      pickupLocation: { latitude: 25.59, longitude: 85.13 },
+      pickupLabel: 'Patna Junction',
+    };
+    const create = (photos?: Array<{ objectKey: string }>) => request(harness.app)
+      .post('/api/v1/donations').set('Authorization', `Bearer ${donor}`).send({ ...payload, photos });
+    expect((await create()).status).toBe(422);
+    expect((await create([])).status).toBe(422);
+    const created = await create([{ objectKey: 'donations/donor-1/bag1.jpg' }]);
+    expect(created.status).toBe(201);
+    expect(created.body.data.pickupLabel).toBe('Patna Junction');
+    const id = created.body.data.donationId;
+    await request(harness.app).patch(`/api/v1/donations/${id}/status`)
+      .set('Authorization', `Bearer ${centre}`).send({ status: 'PICKUP_SCHEDULED', centerId: 'C101' }).expect(200);
+    const gallery = (token: string) => request(harness.app).get(`/api/v1/donations/${id}/photos`)
+      .set('Authorization', `Bearer ${token}`);
+    for (const allowed of [donor, centre]) {
+      const photos = await gallery(allowed).expect(200);
+      expect(photos.body.data[0]).toContain('bag1.jpg');
+      expect(photos.headers['cache-control']).toContain('no-store');
+    }
+    for (const denied of [otherDonor, otherCentre, volunteer]) await gallery(denied).expect(403);
+  });
+
+  it('generates an overview from a submitted donation and exposes it only to authorized staff', async () => {
+    const donor = await harness.signToken('DONOR', 'donor-1');
+    const centre = await harness.signToken('CENTRE_OPERATOR', 'centre-1', { 'custom:centerId': 'C101' });
+    const otherCentre = await harness.signToken('CENTRE_OPERATOR', 'centre-2', { 'custom:centerId': 'C102' });
+    const key = 'donations/donor-1/bag1.jpg';
+    const overview = { language: 'hi' as const, summary: 'किनारे पर घिसाव दिख रहा है।' };
+    const created = await request(harness.app).post('/api/v1/donations')
+      .set('Authorization', `Bearer ${donor}`).send({
+        items: [{ itemType: 'BLANKET', quantity: 1, condition: 'GOOD' }],
+        fulfilmentMethod: 'DROP_OFF', photos: [{ objectKey: key }], photoOverviewLanguage: 'hi',
+      }).expect(201);
+    const id = created.body.data.donationId;
+    expect(created.body.data.photoOverview).toBeUndefined();
+    await request(harness.app).patch(`/api/v1/donations/${id}/status`)
+      .set('Authorization', `Bearer ${centre}`).send({ status: 'DROPPED_OFF', centerId: 'C101' }).expect(200);
+
+    const getOverview = (token: string) => request(harness.app).get(`/api/v1/donations/${id}/photo-overview`)
+      .set('Authorization', `Bearer ${token}`);
+    expect((await getOverview(centre).expect(200)).body.data).toBeNull();
+
+    const db = harness.db as unknown as DynamoRepository;
+    const generate = vi.fn().mockRejectedValueOnce(new Error('Temporary model failure')).mockResolvedValue(overview);
+    const processor = new DonationPhotoOverviewProcessor(new DonationsRepository(db), new EventIdempotencyStore(db), generate);
+    const event = {
+      eventId: 'donation-overview-test', donationId: id, event: 'donation.changed' as const,
+      operation: 'INSERT' as const, version: DOMAIN_EVENT_VERSION, entityType: 'DONATION',
+      timestamp: new Date().toISOString(), targetRooms: [], notifyUserIds: [],
+    };
+    await processor.process({ ...event, operation: 'MODIFY' });
+    expect(generate).not.toHaveBeenCalled();
+    await expect(processor.process(event)).rejects.toThrow('Temporary model failure');
+    await processor.process(event);
+    await processor.process(event);
+    expect(generate).toHaveBeenCalledTimes(2);
+    expect(generate).toHaveBeenLastCalledWith('donor-1', [key], 'hi', expect.anything());
+
+    expect((await getOverview(centre).expect(200)).body.data).toEqual(overview);
+    await getOverview(otherCentre).expect(403);
+    await getOverview(donor).expect(403);
+    const retrieved = await request(harness.app).get(`/api/v1/donations/${id}`)
+      .set('Authorization', `Bearer ${donor}`).expect(200);
+    expect(retrieved.body.data.photoOverview).toBeUndefined();
+  });
+
   it('prevents a donor from viewing another donor donation', async () => {
     const donor1 = await harness.signToken('DONOR', 'donor-1');
     const donor2 = await harness.signToken('DONOR', 'donor-2');
@@ -93,6 +174,7 @@ describe('Donations Module Integration Tests', () => {
       .send({
         items: [{ itemType: 'BLANKET', quantity: 4, condition: 'NEW' }],
         fulfilmentMethod: 'DROP_OFF',
+        photos: [{ objectKey: 'donations/donor-1/bag1.jpg' }],
       });
     const donationId = createRes.body.data.donationId;
 
@@ -118,6 +200,7 @@ describe('Donations Module Integration Tests', () => {
       .send({
         items: [{ itemType: 'BLANKET', quantity: 10, condition: 'GOOD' }],
         fulfilmentMethod: 'DROP_OFF',
+        photos: [{ objectKey: 'donations/donor-1/bag1.jpg' }],
       });
     const donationId = createRes.body.data.donationId;
 
@@ -182,6 +265,7 @@ describe('Donations Module Integration Tests', () => {
       .send({
         items: [{ itemType: 'JACKET', quantity: 8, condition: 'NEW' }],
         fulfilmentMethod: 'DROP_OFF',
+        photos: [{ objectKey: 'donations/donor-1/bag1.jpg' }],
       });
     const donationId = createRes.body.data.donationId;
 
@@ -237,6 +321,7 @@ describe('Donations Module Integration Tests', () => {
       .send({
         items: [{ itemType: 'BLANKET', quantity: 10, condition: 'FAIR' }],
         fulfilmentMethod: 'DROP_OFF',
+        photos: [{ objectKey: 'donations/donor-1/bag1.jpg' }],
       });
     const id1 = d1.body.data.donationId;
 
@@ -268,6 +353,7 @@ describe('Donations Module Integration Tests', () => {
       .send({
         items: [{ itemType: 'JACKET', quantity: 4, condition: 'FAIR' }],
         fulfilmentMethod: 'DROP_OFF',
+        photos: [{ objectKey: 'donations/donor-1/bag1.jpg' }],
       });
     const id2 = d2.body.data.donationId;
 
@@ -305,6 +391,7 @@ describe('Donations Module Integration Tests', () => {
         items: [{ itemType: 'BLANKET', quantity: 6, condition: 'GOOD' }],
         fulfilmentMethod: 'PICKUP',
         pickupLocation: { latitude: 25.59, longitude: 85.13 },
+        photos: [{ objectKey: 'donations/donor-1/bag1.jpg' }],
       });
     const id = created.body.data.donationId;
 

@@ -29,12 +29,22 @@ const photoRefSchema = z
   })
   .strict();
 
+export const pickupSearchSchema = z.object({
+  query: z.string().trim().min(3).max(150),
+  language: z.enum(['en', 'hi']).default('en'),
+}).strict();
+
 export const createDonationSchema = z
   .object({
     items: z.array(donationItemSchema).min(1).max(20),
     fulfilmentMethod: z.enum(FULFILMENT_METHODS),
     pickupLocation: coordinatesSchema.optional(),
-    photos: z.array(photoRefSchema).max(5).optional(),
+    pickupLabel: z.string().trim().min(1).max(300).optional(),
+    photos: z.array(photoRefSchema).min(1).max(5).refine(
+      (photos) => new Set(photos.map(({ objectKey }) => objectKey)).size === photos.length,
+      'Photos must be distinct',
+    ),
+    photoOverviewLanguage: z.enum(['en', 'hi']).optional(),
     notes: z.string().trim().max(500).optional(),
   })
   .strict()

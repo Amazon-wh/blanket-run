@@ -1,4 +1,5 @@
 import { apiClient, ApiClientError } from './apiClient';
+import { readDemoPhoto, saveDemoPhoto } from './demoDonationPhotos';
 import { mockStore } from './mockStore';
 import type {
   AdjustStockPayload,
@@ -8,6 +9,7 @@ import type {
   CreateDonationPayload,
   CreateRequestPayload,
   Donation,
+  DonationPhotoOverview,
   InventoryAggregate,
   ShelterRequest,
   GeoPoint,
@@ -97,7 +99,7 @@ export async function uploadFileToPresignedUrl(
   requiredHeaders?: Record<string, string>,
 ): Promise<void> {
   if (uploadUrl.startsWith('mock-s3://')) {
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await saveDemoPhoto(new URL(uploadUrl).pathname.slice(1), file);
     return;
   }
 
@@ -128,29 +130,63 @@ export async function uploadFileToPresignedUrl(
   }
 }
 
+export async function getStaffPhotoOverview(donationId: string, useMock: boolean) {
+  if (useMock) return mockStore.getDonation(donationId).photoOverview ?? null;
+  return (await apiClient.get<Envelope<DonationPhotoOverview | null>>(
+    `/donations/${encodeURIComponent(donationId)}/photo-overview`,
+  )).data;
+}
+
+export async function listDonationPhotoUrls(donation: Donation, useMock: boolean): Promise<string[]> {
+  if (!useMock) {
+    return (await apiClient.get<Envelope<string[]>>(`/donations/${encodeURIComponent(donation.donationId)}/photos`)).data;
+  }
+  const photos = await Promise.all((donation.photoKeys ?? []).map(async (key) => {
+    if (key.endsWith('/sample-pack.jpg')) return import.meta.env.BASE_URL + 'relief-pack.webp';
+    const image = await readDemoPhoto(key);
+    return image ? URL.createObjectURL(image) : '';
+  }));
+  return photos.filter(Boolean);
+}
+
+export type PickupSearchResult = { label: string; location: GeoPoint };
+
+export async function searchPickupLocations(query: string, language: 'en' | 'hi', useMock: boolean): Promise<PickupSearchResult[]> {
+  if (!useMock) {
+    return (await apiClient.post<Envelope<PickupSearchResult[]>>('/donations/pickup-search', { query, language })).data;
+  }
+  const places: PickupSearchResult[] = [
+    { label: 'Gandhi Maidan, Patna', location: { latitude: 25.6184, longitude: 85.1446 } },
+    { label: 'Patna Junction, Patna', location: { latitude: 25.6034, longitude: 85.1379 } },
+    { label: 'Rajendra Nagar, Patna', location: { latitude: 25.6084, longitude: 85.1633 } },
+  ];
+  return places.filter(({ label }) => label.toLowerCase().includes(query.toLowerCase()));
+}
+
 export async function createDonation(
   payload: CreateDonationPayload,
   ctx: ServiceContext,
 ): Promise<Donation> {
   if (ctx.useMock) {
-    return mockStore.createDonation(
+    const { photoOverview, ...donation } = mockStore.createDonation(
       ctx.actorId || 'U-DONOR-1',
       ctx.actorName || 'Demo Donor',
       payload,
     );
+    return donation;
   }
   const { photoKeys, ...input } = payload;
   const { data } = await apiClient.post<Envelope<LiveDonation>>('/donations', {
     ...input,
     fulfilmentMethod: input.fulfilmentMethod === 'DROPOFF' ? 'DROP_OFF' : 'PICKUP',
-    ...(photoKeys?.length ? { photos: photoKeys.map((objectKey) => ({ objectKey })) } : {}),
+    photos: photoKeys.map((objectKey) => ({ objectKey })),
   });
   return donationView(data);
 }
 
 export async function listMyDonations(ctx: ServiceContext): Promise<Donation[]> {
   if (ctx.useMock) {
-    return mockStore.listDonations(ctx.actorId);
+    return mockStore.listDonations(ctx.actorId).map(({ photoOverview, ...donation }) => donation);
   }
   return (await listAll<LiveDonation>('/donations/my')).map(donationView);
 }
@@ -169,7 +205,8 @@ export async function getDonationById(
   ctx: ServiceContext,
 ): Promise<Donation> {
   if (ctx.useMock) {
-    return mockStore.getDonation(donationId);
+    const { photoOverview, ...donation } = mockStore.getDonation(donationId);
+    return donation;
   }
   return donationView((await apiClient.get<Envelope<LiveDonation>>(`/donations/${encodeURIComponent(donationId)}`)).data);
 }
