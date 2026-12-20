@@ -172,7 +172,7 @@ describe.runIf(enabled)('Phase 2 transactions on DynamoDB Local', () => {
     expect(attempts.find(({ status }) => status === 409)?.body.error.code).toBe('INSUFFICIENT_INVENTORY');
     const claim: Reservation = attempts.find(({ status }) => status === 201)?.body.data;
     const bundle = await db.getItem(KeyBuilder.bundle(claim.bundleId));
-    expect(bundle).toMatchObject({ status: 'RESERVED', quantity: 5 });
+    expect(bundle).toMatchObject({ status: 'RESERVED', quantity: 5, qrTokenId: expect.stringMatching(/^brq_[A-Za-z0-9_-]{32}$/) });
     await Promise.all([1, 2].map(() => dispatch.release(claim.reservationId, volunteer(claim.volunteerId))));
     expect(await stock(input.centerId)).toMatchObject({ totalReceived: 5, available: 5, bundledQuantity: 5, reserved: 0, pickedUp: 0 });
     expect(await dispatch.request(input.requestId)).toMatchObject({ status: 'OPEN', items: [{ allocatedQuantity: 0, outstandingQuantity: 5 }] });

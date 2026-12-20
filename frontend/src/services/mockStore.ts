@@ -24,6 +24,11 @@ import type {
   VolunteerProfile,
 } from '../types/domain';
 
+function generateDemoQrTokenId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  return `brq_${btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_')}`;
+}
+
 const STORAGE_KEY = 'blanket_run_phase1_mock_state_v1';
 
 interface MockState {
@@ -617,7 +622,7 @@ export const mockStore = {
       itemType: payload.itemType,
       quantity: payload.quantity,
       status: 'AVAILABLE',
-      qrTokenId: `br-qr-${Math.random().toString(36).slice(2, 12)}`,
+      qrTokenId: generateDemoQrTokenId(),
       createdAt: now,
       updatedAt: now,
     };
@@ -759,7 +764,7 @@ export const mockStore = {
     if (!offer.bundleId) {
       state.bundles.unshift({
         bundleId: randomId('B'), centerId: offer.centerId, itemType: offer.itemType, quantity: offer.quantity,
-        status: 'RESERVED', qrTokenId: crypto.randomUUID(), createdAt: now, updatedAt: now,
+        status: 'RESERVED', qrTokenId: generateDemoQrTokenId(), createdAt: now, updatedAt: now,
       });
     }
     const task: Delivery = {

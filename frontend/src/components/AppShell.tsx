@@ -98,9 +98,9 @@ export function AppShell() {
   };
 
   return (
-    <div className="min-h-screen">
+    <div className="flex min-h-dvh flex-col">
       <a href="#workspace-main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-card focus:p-3">{t('Skip to dashboard')}</a>
-      <header className="workspace-controls mx-auto max-w-app px-4 pt-3 sm:px-6 sm:pt-5">
+      <header className="workspace-controls mx-auto w-full max-w-app px-4 pt-3 sm:px-6 sm:pt-5">
         <div className="app-navbar">
           <div className="flex min-h-14 items-center justify-between gap-2 px-3 py-2 sm:px-4">
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
@@ -151,9 +151,27 @@ export function AppShell() {
           </nav>
         </div>
       </header>
-      <main id="workspace-main" tabIndex={-1} className="workspace-content mx-auto max-w-app px-4 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))] outline-none sm:px-6 sm:pt-7 lg:pb-7">
+      <main id="workspace-main" tabIndex={-1} className="workspace-content mx-auto w-full max-w-app flex-1 px-4 py-5 outline-none sm:px-6 sm:py-7">
         <Outlet />
       </main>
+      <footer className="mt-10 border-t border-border bg-card sm:mt-16 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0">
+        <div className="mx-auto grid max-w-app gap-5 px-4 py-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-8 sm:px-6 sm:py-6">
+          <div className="space-y-1">
+            <Brand />
+            <p className="max-w-xs text-sm leading-relaxed text-muted-foreground">
+              {t('Aashray gets donated blankets and jackets to shelters that need them.')}
+            </p>
+          </div>
+          <nav aria-label={t('Footer navigation')} className="grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-x-5 sm:grid-cols-2">
+            {destinations.map(({ to, label, end }) => (
+              <NavLink key={to} to={to} end={end}
+                className="inline-flex min-h-11 items-center rounded-sm text-sm font-medium text-muted-foreground underline-offset-4 hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:text-primary">
+                {t(label)}
+              </NavLink>
+            ))}
+          </nav>
+        </div>
+      </footer>
       <nav aria-label={t('Dashboard navigation')} className="workspace-bottom-nav app-navbar fixed inset-x-3 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-lg gap-0.5 p-1 lg:hidden">
         {bottomNav.map(({ to, label, icon: Icon, end }) => (
           <NavLink key={to} to={to} end={end} className="flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1 text-center text-xs leading-tight font-bold text-muted-foreground hover:bg-muted aria-[current=page]:bg-mint aria-[current=page]:text-primary">

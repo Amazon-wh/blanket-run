@@ -442,5 +442,8 @@
   "If you cannot complete the delivery, keep any undelivered supplies with you and contact your dispatch coordinator.": "अगर डिलीवरी पूरी नहीं कर सकते, तो बची हुई सामग्री अपने पास रखें और डिस्पैच समन्वयक से संपर्क करें।",
   "Delivery cancelled. The supplies are available for reassignment.": "डिलीवरी रद्द हो गई। सामग्री दोबारा सौंपी जा सकती है।",
   "Pickup expired. Dispatch has released the reservation.": "पिकअप का समय समाप्त हो गया। डिस्पैच ने आरक्षण हटा दिया है।",
-  "The shelter confirmed all {{quantity}} units.": "आश्रय ने सभी {{quantity}} इकाइयों की पुष्टि की।"
+  "The shelter confirmed all {{quantity}} units.": "आश्रय ने सभी {{quantity}} इकाइयों की पुष्टि की।",
+  "Bundle QR code": "बंडल का क्यूआर कोड",
+  "Copy pickup code": "पिकअप कोड कॉपी करें",
+  "Pickup code copied": "पिकअप कोड कॉपी हो गया"
 }

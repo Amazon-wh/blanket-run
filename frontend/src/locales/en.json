@@ -442,5 +442,8 @@
   "If you cannot complete the delivery, keep any undelivered supplies with you and contact your dispatch coordinator.": "If you cannot complete the delivery, keep any undelivered supplies with you and contact your dispatch coordinator.",
   "Delivery cancelled. The supplies are available for reassignment.": "Delivery cancelled. The supplies are available for reassignment.",
   "Pickup expired. Dispatch has released the reservation.": "Pickup expired. Dispatch has released the reservation.",
-  "The shelter confirmed all {{quantity}} units.": "The shelter confirmed all {{quantity}} units."
+  "The shelter confirmed all {{quantity}} units.": "The shelter confirmed all {{quantity}} units.",
+  "Bundle QR code": "Bundle QR code",
+  "Copy pickup code": "Copy pickup code",
+  "Pickup code copied": "Pickup code copied"
 }
