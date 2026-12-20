@@ -742,6 +742,8 @@ export const mockStore = {
         return [{
           centerId: centre.centerId, centerName: centre.name, shelterId: request.shelterId,
           shelterName: request.shelterName ?? request.shelterId, requestId: request.requestId,
+          pickupStop: { name: centre.name, location: centre.location },
+          dropoffStop: demoShelter(request.shelterId, request.shelterName),
           quantity, itemType: request.itemType, urgency: request.urgency, ...(useBundle && { bundleId: bundle.bundleId }),
         }];
       });
@@ -794,7 +796,15 @@ export const mockStore = {
   },
 
   getDelivery(id: string, actorId: string): Delivery {
-    return getTask(dispatchState(), id, actorId);
+    const state = dispatchState();
+    const task = getTask(state, id, actorId);
+    const centre = state.centres.find(({ centerId }) => centerId === task.centerId);
+    const request = state.requests.find(({ requestId }) => requestId === task.requestId);
+    return {
+      ...task,
+      pickupStop: centre && { name: centre.name, location: centre.location },
+      dropoffStop: demoShelter(task.shelterId, request?.shelterName),
+    };
   },
 
   updateReservation(id: string, actorId: string, operation: 'confirm' | 'cancel'): void {

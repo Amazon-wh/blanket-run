@@ -15,6 +15,7 @@ import { useAuth } from '../../context/AuthContext';
 import { dispatchApi, dispatchError } from '../../services/dispatchService';
 import { scanQrToken } from '../../services/qrService';
 import { useRealtimeRefresh } from '../../services/realtimeClient';
+import { VolunteerDeliveryRoute, VolunteerOffers } from './VolunteerMap';
 import type { Delivery, TaskOffer, VolunteerProfile } from '../../types/domain';
 
 const panel = 'paper-panel p-5';
@@ -35,8 +36,10 @@ export function VolunteerOverviewPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const keys = useRef(new Map<string, string>());
+  const refreshVersion = useRef(0);
 
   const refresh = useCallback(async () => {
+    const version = ++refreshVersion.current;
     const [nextProfile, offersPage, firstTasks] = await Promise.all([api.profile(), api.offers(), api.tasks()]);
     let tasks = firstTasks;
     let active = tasks.data.find((task) => ['ASSIGNED', 'PICKUP_PENDING', 'IN_TRANSIT'].includes(task.status));
@@ -44,8 +47,10 @@ export function VolunteerOverviewPage() {
       tasks = await api.tasks(tasks.nextCursor);
       active = tasks.data.find((task) => ['ASSIGNED', 'PICKUP_PENDING', 'IN_TRANSIT'].includes(task.status));
     }
+    const detail = active && await api.task(active.deliveryId).catch(() => undefined);
+    if (version !== refreshVersion.current) return;
     setProfile(nextProfile);
-    setActiveDelivery(active);
+    setActiveDelivery(detail ?? active);
     setOffers(offersPage.data);
     setCursor(offersPage.nextCursor);
   }, [api]);
@@ -120,7 +125,8 @@ export function VolunteerOverviewPage() {
         <section className="sticker-surface space-y-3 bg-sky p-4 sm:p-6">
           <SectionTitle title="Current delivery" icon={Truck} action={<StatusBadge value={activeDelivery.status} />} />
           <p className="font-semibold">{activeDelivery.remainingQuantity} × {t(activeDelivery.itemType)}</p>
-          <p className="text-sm text-muted-foreground">{activeDelivery.centerId} → {activeDelivery.shelterId}</p>
+          <p className="text-sm text-muted-foreground">{activeDelivery.pickupStop?.name ?? activeDelivery.centerId} → {activeDelivery.reallocationRequired ? t('New shelter pending') : activeDelivery.dropoffStop?.name ?? activeDelivery.shelterId}</p>
+          <VolunteerDeliveryRoute task={activeDelivery} />
           <Button asChild><Link to={`/volunteer/tasks/${activeDelivery.deliveryId}`}>{t('Continue delivery')} <ArrowRight aria-hidden /></Link></Button>
         </section>
       ) : <>
@@ -134,25 +140,11 @@ export function VolunteerOverviewPage() {
         {profile?.status === 'AVAILABLE' ? (
           <section className="space-y-3">
             <SectionTitle title="Available deliveries" action={<Button variant="outline" iconOnly aria-label={t('Refresh pickups')} title={t('Refresh pickups')} disabled={busy} onClick={() => void run(refresh)}><RefreshCw aria-hidden /></Button>} />
-            {offers.length === 0 && !cursor && <p className="text-sm text-muted-foreground">There are no pickups available for you right now.</p>}
-            {offers.map((offer) => (
-              <article className="paper-panel grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
-                key={`${offer.requestId}:${offer.itemType}:${offer.centerId}`}>
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2"><h3 className="text-xl font-semibold">{offer.quantity} × {t(offer.itemType)}</h3><StatusBadge value={offer.urgency} /></div>
-                  <ol className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
-                    <li className="rounded-xl bg-accent/60 p-2"><strong className="block">{t('Pick up')}</strong>{offer.centerName}</li>
-                    <li className="rounded-xl bg-sky p-2"><strong className="block">{t('Drop off')}</strong>{offer.shelterName}</li>
-                  </ol>
-                </div>
-                <Button disabled={busy} onClick={() => claim(offer)}>{t('Take this delivery')} <ArrowRight aria-hidden /></Button>
-              </article>
-            ))}
-            {cursor && <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
+            <VolunteerOffers offers={offers} busy={busy} claim={claim} loadMore={cursor ? () => void run(async () => {
               const page = await api.offers(cursor);
               setOffers((previous) => [...previous, ...page.data]);
               setCursor(page.nextCursor);
-            })}>Load more pickups</Button>}
+            }) : undefined} />
           </section>
         ) : !loading && profile?.location && <p className="paper-panel p-4 text-muted-foreground">{t('Set your availability to see deliveries you can take.')}</p>}
       </>}
@@ -386,7 +378,7 @@ function VolunteerTaskDetail({ id }: { id: string }) {
           <Dialog open={cancelOpen && (canCancel || busy)} busy={busy} onClose={() => setCancelOpen(false)}
             initialFocusSelector="[data-keep-delivery]" title={t('Cancel this delivery?')}
             description={t('Cancelling releases the reservation so dispatch can assign the supplies again.')}>
-            <p className="mb-4 text-sm font-semibold">{task.quantity} × {t(task.itemType)} · {t('Collection centre')} {task.centerId}</p>
+            <p className="mb-4 text-sm font-semibold">{task.quantity} × {t(task.itemType)} · {task.pickupStop?.name ?? `${t('Collection centre')} ${task.centerId}`}</p>
             {cancelError && <p role="alert" className="mb-3 text-sm text-red-700">{cancelError}</p>}
             {needsSync && <Button variant="outline" onClick={() => void reload()}>{t('Refresh delivery')}</Button>}
             <div className="flex flex-wrap justify-end gap-2">
@@ -420,13 +412,14 @@ function VolunteerTaskDetail({ id }: { id: string }) {
             <ol className="space-y-4 border-t border-dashed border-primary/35 pt-3">
               <li className="relative flex gap-3 after:absolute after:top-8 after:bottom-[-1rem] after:left-[15px] after:border-l after:border-dashed after:border-primary/70">
                 <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"><Package className="size-4" aria-hidden /></span>
-                <div className="min-w-0"><strong className="block">{t('Pick up')}</strong><span className="text-sm">{t('Collection centre')} {task.centerId}</span></div>
+                <div className="min-w-0"><strong className="block">{t('Pick up')}</strong><span className="text-sm">{task.pickupStop?.name ?? `${t('Collection centre')} ${task.centerId}`}</span></div>
               </li>
               <li className="flex gap-3">
                 <span className="grid size-8 shrink-0 place-items-center rounded-full border border-primary bg-card text-primary"><MapPin className="size-4" aria-hidden /></span>
-                <div className="min-w-0"><strong className="block">{t('Drop off')}</strong><span className="text-sm">{t('Shelter')} {task.shelterId}</span></div>
+                <div className="min-w-0"><strong className="block">{t('Drop off')}</strong><span className="text-sm">{task.reallocationRequired ? t('New shelter pending') : task.dropoffStop?.name ?? `${t('Shelter')} ${task.shelterId}`}</span></div>
               </li>
             </ol>
+            <VolunteerDeliveryRoute task={task} pickupExpired={!seconds} />
             {task.bundleId && <p className="border-t border-dashed border-primary/35 pt-3 text-sm">{t('Bundle')} <strong>{task.bundleId}</strong></p>}
           </WorkflowSticker>
         </aside>

@@ -460,5 +460,18 @@
   "Add at least one item before continuing.": "आगे बढ़ने से पहले कम से कम एक सामान जोड़ें।",
   "Some photos could not be uploaded. Retry or remove them.": "कुछ तस्वीरें अपलोड नहीं हुईं। फिर कोशिश करें या उन्हें हटाएँ।",
   "No items added yet": "अभी तक कोई सामान नहीं जोड़ा गया",
-  "Have blankets or jackets to spare? Add your first item and a clear photo so the collection centre knows what to expect.": "क्या आपके पास देने के लिए कंबल या जैकेट हैं? पहला सामान और उसकी एक साफ़ तस्वीर जोड़ें, ताकि संग्रह केंद्र को पता रहे कि क्या आने वाला है।"
+  "Have blankets or jackets to spare? Add your first item and a clear photo so the collection centre knows what to expect.": "क्या आपके पास देने के लिए कंबल या जैकेट हैं? पहला सामान और उसकी एक साफ़ तस्वीर जोड़ें, ताकि संग्रह केंद्र को पता रहे कि क्या आने वाला है।",
+  "Map unavailable. Delivery details are still available.": "मानचित्र उपलब्ध नहीं है। डिलीवरी की जानकारी अभी भी देख सकते हैं।",
+  "Straight-line preview. Open Google Maps for road directions.": "यह सीधी रेखा का पूर्वावलोकन है। सड़क मार्ग के लिए Google Maps खोलें।",
+  "List": "सूची",
+  "No pickup locations to show yet.": "अभी कोई पिकअप स्थान नहीं है।",
+  "Show all pickups": "सभी पिकअप दिखाएँ",
+  "Show on map": "मानचित्र पर दिखाएँ",
+  "There are no pickups available for you right now.": "अभी आपके लिए कोई पिकअप उपलब्ध नहीं है।",
+  "Load more pickups": "और पिकअप दिखाएँ",
+  "Directions to pickup": "पिकअप का रास्ता",
+  "Directions to shelter": "आश्रय का रास्ता",
+  "New shelter pending": "नया आश्रय तय होना बाकी है",
+  "Loading map…": "मानचित्र लोड हो रहा है…",
+  "Tap a pickup pin to see its deliveries, or choose List to browse all offers.": "किसी पिकअप पिन पर टैप करके उसकी डिलीवरी देखें, या सभी ऑफ़र देखने के लिए सूची चुनें।"
 }

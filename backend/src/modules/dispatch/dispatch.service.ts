@@ -12,7 +12,7 @@ import type { ShelterProfile, ShelterRequestRecord } from '../shelters/shelters.
 import type { VolunteerProfile } from '../volunteers/volunteers.types';
 import { DispatchRepository, dispatchKeys, EXPIRY_PARTITION, isDispatchConflict, type Transaction } from './dispatch.repository';
 import { emitRealtime, resourceRooms } from '../realtime/realtime.events';
-import { DEFAULT_RADIUS_KM, PICKUP_WINDOW_MS, type ClaimInput, type Delivery, type ReceiptInput, type Reservation } from './dispatch.types';
+import { DEFAULT_RADIUS_KM, PICKUP_WINDOW_MS, deliveryStop, type ClaimInput, type Delivery, type ReceiptInput, type Reservation } from './dispatch.types';
 
 export const stateConflict = (message: string) => ApiError.conflict(message, 'STATE_CONFLICT');
 const noStock = () => ApiError.conflict('The requested stock is no longer available.', 'INSUFFICIENT_INVENTORY');
@@ -50,6 +50,14 @@ export class DispatchService {
     const item = await this.repo.entity<Delivery>(KeyBuilder.delivery(id));
     if (!item) throw ApiError.notFound('Delivery not found.');
     return item;
+  }
+
+  async deliveryRoute(delivery: Delivery) {
+    const [centre, shelter] = await Promise.all([
+      this.repo.get<CentreProfile>(KeyBuilder.centre(delivery.centerId)),
+      this.repo.get<ShelterProfile>(KeyBuilder.shelter(delivery.shelterId)),
+    ]);
+    return { pickupStop: deliveryStop(centre), dropoffStop: deliveryStop(shelter) };
   }
 
   async replay<T>(key: ReturnType<typeof dispatchKeys.replay>, fingerprint: string): Promise<T | undefined> {

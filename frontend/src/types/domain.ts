@@ -262,7 +262,17 @@ export type DeliveryStatus =
   | 'CANCELLED'
   | 'EXPIRED';
 
-export interface Delivery {
+export interface DeliveryStop {
+  name: string;
+  location: GeoPoint;
+}
+
+export interface DeliveryRoute {
+  pickupStop?: DeliveryStop;
+  dropoffStop?: DeliveryStop;
+}
+
+export interface Delivery extends DeliveryRoute {
   deliveryId: string;
   reservationId: string;
   requestId: string;
@@ -282,7 +292,7 @@ export interface Delivery {
   updatedAt: string;
 }
 
-export interface TaskOffer {
+export interface TaskOffer extends DeliveryRoute {
   centerId: string;
   centerName: string;
   requestId: string;
