@@ -450,5 +450,15 @@
   "Checking connection…": "कनेक्शन की जाँच हो रही है…",
   "Connected": "कनेक्शन सक्रिय है",
   "Could not connect": "कनेक्शन नहीं हो सका",
-  "Loading page…": "पेज लोड हो रहा है…"
+  "Loading page…": "पेज लोड हो रहा है…",
+  "Add item": "सामान जोड़ें",
+  "Edit item": "सामान संपादित करें",
+  "Edit item {{number}}": "सामान {{number}} संपादित करें",
+  "Save item": "सामान सहेजें",
+  "Retry and save": "फिर कोशिश करें और सहेजें",
+  "Choose what you are donating and attach photos of this item.": "दान का सामान चुनें और उसकी तस्वीरें जोड़ें।",
+  "Add at least one item before continuing.": "आगे बढ़ने से पहले कम से कम एक सामान जोड़ें।",
+  "Some photos could not be uploaded. Retry or remove them.": "कुछ तस्वीरें अपलोड नहीं हुईं। फिर कोशिश करें या उन्हें हटाएँ।",
+  "No items added yet": "अभी तक कोई सामान नहीं जोड़ा गया",
+  "Have blankets or jackets to spare? Add your first item and a clear photo so the collection centre knows what to expect.": "क्या आपके पास देने के लिए कंबल या जैकेट हैं? पहला सामान और उसकी एक साफ़ तस्वीर जोड़ें, ताकि संग्रह केंद्र को पता रहे कि क्या आने वाला है।"
 }

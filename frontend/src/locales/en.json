@@ -450,5 +450,15 @@
   "Checking connection…": "Checking connection…",
   "Connected": "Connected",
   "Could not connect": "Could not connect",
-  "Loading page…": "Loading page…"
+  "Loading page…": "Loading page…",
+  "Add item": "Add item",
+  "Edit item": "Edit item",
+  "Edit item {{number}}": "Edit item {{number}}",
+  "Save item": "Save item",
+  "Retry and save": "Retry and save",
+  "Choose what you are donating and attach photos of this item.": "Choose what you are donating and attach photos of this item.",
+  "Add at least one item before continuing.": "Add at least one item before continuing.",
+  "Some photos could not be uploaded. Retry or remove them.": "Some photos could not be uploaded. Retry or remove them.",
+  "No items added yet": "No items added yet",
+  "Have blankets or jackets to spare? Add your first item and a clear photo so the collection centre knows what to expect.": "Have blankets or jackets to spare? Add your first item and a clear photo so the collection centre knows what to expect."
 }

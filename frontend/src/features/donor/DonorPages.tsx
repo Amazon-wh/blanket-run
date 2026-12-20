@@ -3,8 +3,9 @@ import { m, useReducedMotion } from 'framer-motion';
 import { Journey, SectionTitle } from '../../components/Workflow';
 import { Input } from '../../components/ui/surfaces';
 import { Localized } from '../../locales/i18n';
-import { ArrowLeft, ArrowRight, Check, Gift, ClipboardList, ChevronDown, Package, Truck, Camera, RotateCw, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Gift, ClipboardList, ChevronDown, Package, Truck, Camera, Pencil, Plus, X } from 'lucide-react';
 import { PageIntro } from '../../components/PageIntro';
+import { Dialog } from '../../components/ui/dialog';
 import { Button } from '../../components/ui/button';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -42,6 +43,8 @@ const MAX_PHOTOS = 5;
 
 const PickupLocationPicker = lazy(() => import('./PickupLocationPicker').then((module) => ({ default: module.PickupLocationPicker })));
 type DraftPhoto = { url: string; file: File; key?: string; failed?: boolean };
+type DraftItem = DonationItem & { id: string; photos: DraftPhoto[] };
+const MAX_ITEMS = 20;
 
 const donationSteps = ['Items and photos', 'How to hand it over', 'Review and send'] as const;
 
@@ -63,14 +66,16 @@ export function DonorOverviewPage() {
   const { user, isDemoSession } = useAuth();
   const useMock = shouldUseMockData(isDemoSession);
 
-  const [items, setItems] = useState<DonationItem[]>([
-    { itemType: 'BLANKET', quantity: 10, condition: 'GOOD' },
-  ]);
+  const [items, setItems] = useState<DraftItem[]>([]);
+  const [editor, setEditor] = useState<DraftItem>();
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editorError, setEditorError] = useState('');
+  const savingItem = useRef(false);
   const [fulfilmentMethod, setFulfilmentMethod] =
     useState<FulfilmentMethod>('DROPOFF');
   const [pickup, setPickup] = useState<PickupSelection | null>(null);
   const [notes, setNotes] = useState('');
-  const [photos, setPhotos] = useState<DraftPhoto[]>([]);
+  const photos = items.flatMap((item) => item.photos);
   const previewUrls = useRef(new Set<string>());
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const photoKeys = photos.flatMap(({ key }) => key ? [key] : []);
@@ -114,71 +119,93 @@ export function DonorOverviewPage() {
     void loadDonations();
   }, [loadDonations]);
 
-  const updateItemRow = (
-    index: number,
-    patch: Partial<DonationItem>,
-  ) => {
-    setItems((prev) =>
-      prev.map((row, idx) => (idx === index ? { ...row, ...patch } : row)),
-    );
-  };
+  function openItem(item?: DraftItem) {
+    setEditor(item ?? { id: crypto.randomUUID(), itemType: 'BLANKET', quantity: 1, condition: 'GOOD', photos: [] });
+    setEditorError('');
+    setEditorOpen(true);
+  }
 
-  const addItemRow = () => {
-    setItems((prev) => [
-      ...prev,
-      { itemType: 'JACKET', quantity: 5, condition: 'GOOD' },
-    ]);
-  };
+  function releasePhoto(url: string) {
+    URL.revokeObjectURL(url);
+    previewUrls.current.delete(url);
+  }
 
-  const removeItemRow = (index: number) => {
-    setItems((prev) => prev.filter((_, idx) => idx !== index));
-  };
+  const savedItem = items.find(({ id }) => id === editor?.id);
+  const photoAllowance = MAX_PHOTOS - photos.length + (savedItem?.photos.length ?? 0);
 
-  async function uploadPhotos(entries: DraftPhoto[]) {
-    setUploadingPhoto(true);
-    setError(null);
-    try {
-      for (const entry of entries) {
-        setPhotos((previous) => previous.map((photo) => photo.url === entry.url ? { ...photo, failed: false } : photo));
-        try {
-          const file = await prepareDonationPhoto(entry.file);
-          const upload = await requestDonationUploadUrl({ contentType: 'image/jpeg', fileSizeBytes: file.size }, ctx);
-          await uploadFileToPresignedUrl(upload.uploadUrl, file, upload.requiredHeaders);
-          setPhotos((previous) => previous.map((photo) => photo.url === entry.url ? { ...photo, key: upload.objectKey } : photo));
-        } catch {
-          setPhotos((previous) => previous.map((photo) => photo.url === entry.url ? { ...photo, failed: true } : photo));
-        }
-      }
-    } finally {
-      setUploadingPhoto(false);
-    }
+  function closeEditor() {
+    editor?.photos.forEach(({ url }) => {
+      if (!savedItem?.photos.some((photo) => photo.url === url)) releasePhoto(url);
+    });
+    setEditorOpen(false);
   }
 
   function handlePhotoSelect(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = '';
-    if (uploadingPhoto || !files.length) return;
-    if (files.length + photos.length > MAX_PHOTOS) {
-      setError('You can attach up to five photos per donation.');
+    if (!editor || savingItem.current || !files.length) return;
+    if (files.length + editor.photos.length > photoAllowance) {
+      setEditorError('You can attach up to five photos per donation.');
       return;
     }
     if (files.some((file) => !ALLOWED_IMAGE_TYPES.has(file.type) || !file.size || file.size > MAX_UPLOAD_BYTES)) {
-      setError('Choose JPEG, PNG, or WebP photos up to 10 MB each.');
+      setEditorError('Choose JPEG, PNG, or WebP photos up to 10 MB each.');
       return;
     }
+    setEditorError('');
     const entries = files.map((file) => {
       const url = URL.createObjectURL(file);
       previewUrls.current.add(url);
       return { file, url };
     });
-    setPhotos((previous) => [...previous, ...entries]);
-    void uploadPhotos(entries);
+    setEditor({ ...editor, photos: [...editor.photos, ...entries] });
   }
 
-  function removePhoto(url: string) {
-    setPhotos((previous) => previous.filter((photo) => photo.url !== url));
-    URL.revokeObjectURL(url);
-    previewUrls.current.delete(url);
+  function removeDraftPhoto(url: string) {
+    if (!editor) return;
+    if (!savedItem?.photos.some((photo) => photo.url === url)) releasePhoto(url);
+    setEditor({ ...editor, photos: editor.photos.filter((photo) => photo.url !== url) });
+    setEditorError('');
+  }
+
+  async function saveItem(event: FormEvent) {
+    event.preventDefault();
+    if (!editor || savingItem.current) return;
+    savingItem.current = true;
+    setUploadingPhoto(true);
+    setEditorError('');
+    try {
+      const uploaded: DraftPhoto[] = [];
+      for (const photo of editor.photos) {
+        if (photo.key) {
+          uploaded.push(photo);
+          continue;
+        }
+        try {
+          const file = await prepareDonationPhoto(photo.file);
+          const upload = await requestDonationUploadUrl({ contentType: 'image/jpeg', fileSizeBytes: file.size }, ctx);
+          await uploadFileToPresignedUrl(upload.uploadUrl, file, upload.requiredHeaders);
+          uploaded.push({ ...photo, key: upload.objectKey, failed: false });
+        } catch {
+          uploaded.push({ ...photo, failed: true });
+        }
+      }
+      const updated = { ...editor, photos: uploaded };
+      setEditor(updated);
+      if (uploaded.some(({ failed }) => failed)) {
+        setEditorError('Some photos could not be uploaded. Retry or remove them.');
+        return;
+      }
+      savedItem?.photos.forEach(({ url }) => {
+        if (!uploaded.some((photo) => photo.url === url)) releasePhoto(url);
+      });
+      setItems((current) => savedItem ? current.map((item) => item.id === updated.id ? updated : item) : [...current, updated]);
+      setError(null);
+      setEditorOpen(false);
+    } finally {
+      savingItem.current = false;
+      setUploadingPhoto(false);
+    }
   }
 
   function goToStep(next: number) {
@@ -189,7 +216,12 @@ export function DonorOverviewPage() {
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (submitting || uploadingPhoto) return;
+    if (submitting || uploadingPhoto || editorOpen) return;
+    if (!items.length) {
+      goToStep(0);
+      setError('Add at least one item before continuing.');
+      return;
+    }
     if (!photoKeys.length || photoKeys.length !== photos.length) {
       goToStep(0);
       setError('Upload at least one photo and retry or remove any failed photos.');
@@ -210,7 +242,7 @@ export function DonorOverviewPage() {
     try {
       const created = await createDonation(
         {
-          items,
+          items: items.map(({ itemType, quantity, condition }) => ({ itemType, quantity, condition })),
           fulfilmentMethod,
           pickupLocation: fulfilmentMethod === 'PICKUP' ? pickup?.location : undefined,
           pickupLabel: fulfilmentMethod === 'PICKUP' ? pickup?.label.trim() || undefined : undefined,
@@ -225,7 +257,8 @@ export function DonorOverviewPage() {
       setNotes('');
       previewUrls.current.forEach((url) => URL.revokeObjectURL(url));
       previewUrls.current.clear();
-      setPhotos([]);
+      setItems([]);
+      setEditor(undefined);
       setPickup(null);
       setFulfilmentMethod('DROPOFF');
       await loadDonations();
@@ -260,7 +293,7 @@ export function DonorOverviewPage() {
           <div className="flex flex-wrap gap-2">
             <Button asChild><Link to={`/donor/donations/${createdId}`}><Localized text="View donation" /> <ArrowRight aria-hidden /></Link></Button>
             <Button type="button" variant="outline" onClick={() => {
-              setItems([{ itemType: 'BLANKET', quantity: 1, condition: 'GOOD' }]);
+              setItems([]);
               setCreatedId(undefined);
               goToStep(0);
             }}><Localized text="Give again" /></Button>
@@ -272,49 +305,45 @@ export function DonorOverviewPage() {
           <m.div key={step} initial={reduced ? false : { opacity: 0.8, y: 5 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }} className="space-y-4 p-4 sm:p-6">
             <h2 ref={stepHeading} tabIndex={-1} className="text-xl font-semibold sm:text-2xl">{t(donationSteps[step])}</h2>
             {step === 0 && <>
-              <div className="space-y-3">
-                {items.map((item, idx) => (
-                  <div key={idx} className="grid gap-3 rounded-2xl bg-muted/60 p-3 sm:grid-cols-[1.15fr_0.75fr_1fr_auto] sm:items-end">
-                    <label className="grid gap-1 text-sm font-bold">{t('Item')}
-                      <select className="w-full rounded-xl border bg-card px-2" value={item.itemType} onChange={(event) => updateItemRow(idx, { itemType: event.target.value as ItemType })}>
-                        <option value="BLANKET">{t('Blankets')}</option><option value="JACKET">{t('Jackets')}</option>
-                      </select>
-                    </label>
-                    <label className="grid gap-1 text-sm font-bold">{t('Quantity')}
-                      <Input type="number" min={1} max={1000} value={item.quantity || ''} required onChange={(event) => updateItemRow(idx, { quantity: Number(event.target.value) })} />
-                    </label>
-                    <label className="grid gap-1 text-sm font-bold">{t('Condition')}
-                      <select className="w-full rounded-xl border bg-card px-2" value={item.condition} onChange={(event) => updateItemRow(idx, { condition: event.target.value as ItemCondition })}>
-                        <option value="NEW">{t('New')}</option><option value="GOOD">{t('Good')}</option><option value="FAIR">{t('Usable')}</option>
-                      </select>
-                    </label>
-                    {items.length > 1 && <Button type="button" variant="ghost" aria-label={t('Remove item number', { number: idx + 1 })} onClick={() => removeItemRow(idx)}>{t('Remove')}</Button>}
-                  </div>
-                ))}
-              </div>
-              <Button type="button" variant="outline" disabled={items.length >= 20} onClick={addItemRow}>{t('Add another item')}</Button>
-              <fieldset className="space-y-3 rounded-2xl bg-mint/60 p-4">
-                <legend className="px-1 font-display text-lg font-semibold">{t('Donation photos')}</legend>
-                <p id="photo-help" className="text-sm text-muted-foreground">{t('Add at least one clear photo of the items. Up to 5 photos, 10 MB each.')}</p>
-                {!!photos.length && <ul className="grid grid-cols-2 gap-2 min-[480px]:grid-cols-3">
-                  {photos.map((photo, index) => <li key={photo.url} className="min-w-0 space-y-1 rounded-xl bg-card p-2">
-                    <img src={photo.url} alt={t('Donation photo {{number}}', { number: index + 1 })} className="aspect-square w-full rounded-lg object-cover" />
-                    <p className="text-xs" role="status">{t(photo.key ? 'Photo attached' : photo.failed ? 'Upload failed' : 'Uploading photo…')}</p>
-                    <div className="flex flex-wrap gap-1">
-                      {photo.failed && <Button type="button" iconOnly variant="outline" aria-label={t('Retry photo {{number}}', { number: index + 1 })}
-                        disabled={uploadingPhoto} onClick={() => void uploadPhotos([photo])}><RotateCw aria-hidden /></Button>}
-                      <Button type="button" iconOnly variant="ghost" aria-label={t('Remove photo {{number}}', { number: index + 1 })}
-                        disabled={uploadingPhoto} onClick={() => removePhoto(photo.url)}><X aria-hidden /></Button>
+              {items.length > 0 ? <ul className="space-y-3">
+                {items.map((item, index) => (
+                  <li key={item.id} className="space-y-3 rounded-xl border border-border bg-card p-3 sm:p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="font-bold">{item.quantity} × {t(itemName(item.itemType))}</p>
+                        <p className="text-sm text-muted-foreground">{t(item.condition)}</p>
+                      </div>
+                      <div className="flex gap-1">
+                        <Button type="button" variant="ghost" aria-label={t('Edit item {{number}}', { number: index + 1 })} onClick={() => openItem(item)}><Pencil aria-hidden />{t('Edit')}</Button>
+                        <Button type="button" variant="ghost" aria-label={t('Remove item number', { number: index + 1 })} onClick={() => {
+                          item.photos.forEach(({ url }) => releasePhoto(url));
+                          setItems((current) => current.filter(({ id }) => id !== item.id));
+                        }}>{t('Remove')}</Button>
+                      </div>
                     </div>
-                  </li>)}
-                </ul>}
-                <label className="flex min-h-16 cursor-pointer items-center gap-3 rounded-xl border border-dashed border-primary/45 bg-card px-3 py-2 text-sm font-bold text-primary hover:bg-mint/40 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring has-disabled:cursor-default has-disabled:opacity-60">
-                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-mint"><Camera className="size-4" aria-hidden /></span>
-                  {t('Add photos')}
-                  <input type="file" className="sr-only" multiple aria-describedby="photo-help" accept="image/jpeg,image/png,image/webp"
-                    onChange={handlePhotoSelect} disabled={uploadingPhoto || photos.length >= MAX_PHOTOS} />
-                </label>
-              </fieldset>
+                    {item.photos.length > 0 && <div className="flex flex-wrap gap-2">
+                      {item.photos.map(({ url }, photoIndex) => <img key={url} src={url} className="size-14 rounded-lg object-cover"
+                        alt={t('Donation photo {{number}}', { number: photoIndex + 1 })} />)}
+                    </div>}
+                  </li>
+                ))}
+              </ul> : (
+                <div className="grid justify-items-center gap-3 rounded-2xl border border-dashed border-primary/30 bg-muted/30 px-5 py-9 text-center sm:py-12">
+                  <span className="grid size-14 place-items-center rounded-2xl bg-mint text-primary">
+                    <Package className="size-7" aria-hidden />
+                  </span>
+                  <div className="space-y-1">
+                    <h3 className="font-display text-xl font-semibold">{t('No items added yet')}</h3>
+                    <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">
+                      {t('Have blankets or jackets to spare? Add your first item and a clear photo so the collection centre knows what to expect.')}
+                    </p>
+                  </div>
+                </div>
+              )}
+              <Button type="button" className="min-h-12! min-w-36 gap-2! px-5!" disabled={items.length >= MAX_ITEMS} onClick={() => openItem()}>
+                <Plus aria-hidden /> {t('Add item')}
+              </Button>
+              <p className="text-sm text-muted-foreground">{t('Add at least one clear photo of the items. Up to 5 photos, 10 MB each.')}</p>
             </>}
             {step === 1 && <>
               <fieldset className="grid gap-3 sm:grid-cols-2">
@@ -367,6 +396,52 @@ export function DonorOverviewPage() {
           </div>
         </form>
       )}
+      {editor && <Dialog open={editorOpen} onClose={closeEditor} busy={uploadingPhoto}
+        title={t(savedItem ? 'Edit item' : 'Add item')} description={t('Choose what you are donating and attach photos of this item.')}
+        initialFocusSelector="[data-donation-item-type]">
+        <form onSubmit={(event) => void saveItem(event)} className="space-y-4">
+          <fieldset disabled={uploadingPhoto} className="grid gap-3 sm:grid-cols-2">
+            <label className="grid gap-1 text-sm font-bold sm:col-span-2">{t('Item')}
+              <select data-donation-item-type value={editor.itemType} onChange={(event) => setEditor({ ...editor, itemType: event.target.value as ItemType })}>
+                <option value="BLANKET">{t('Blankets')}</option><option value="JACKET">{t('Jackets')}</option>
+              </select>
+            </label>
+            <label className="grid gap-1 text-sm font-bold">{t('Quantity')}
+              <Input type="number" min={1} max={1000} required value={editor.quantity || ''} onChange={(event) => setEditor({ ...editor, quantity: Number(event.target.value) })} />
+            </label>
+            <label className="grid gap-1 text-sm font-bold">{t('Condition')}
+              <select value={editor.condition} onChange={(event) => setEditor({ ...editor, condition: event.target.value as ItemCondition })}>
+                <option value="NEW">{t('New')}</option><option value="GOOD">{t('Good')}</option><option value="FAIR">{t('Usable')}</option>
+              </select>
+            </label>
+          </fieldset>
+          <fieldset disabled={uploadingPhoto} className="space-y-3 rounded-xl border border-border p-3">
+            <legend className="px-1 text-sm font-bold">{t('Donation photos')}</legend>
+            {editor.photos.length > 0 && <ul className="grid grid-cols-2 gap-2 min-[440px]:grid-cols-3">
+              {editor.photos.map((photo, index) => <li key={photo.url} className="space-y-1 rounded-lg bg-muted/50 p-2">
+                <img src={photo.url} alt={t('Donation photo {{number}}', { number: index + 1 })} className="aspect-square w-full rounded-md object-cover" />
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  {photo.failed && <span className="text-xs text-destructive">{t('Upload failed')}</span>}
+                  <Button type="button" variant="ghost" iconOnly aria-label={t('Remove photo {{number}}', { number: index + 1 })}
+                    onClick={() => removeDraftPhoto(photo.url)}><X aria-hidden /></Button>
+                </div>
+              </li>)}
+            </ul>}
+            <label className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-primary/45 px-3 py-2 text-sm font-bold text-primary hover:bg-mint/40 has-[:focus-visible]:outline-2 has-disabled:opacity-60">
+              <Camera className="size-4" aria-hidden /> {t('Add photos')}
+              <input type="file" multiple className="sr-only" aria-describedby="item-photo-limit" accept="image/jpeg,image/png,image/webp"
+                disabled={editor.photos.length >= photoAllowance} onChange={handlePhotoSelect} />
+            </label>
+            <p id="item-photo-limit" className="text-xs text-muted-foreground">{t('Photos attached')} {MAX_PHOTOS - photoAllowance + editor.photos.length}/{MAX_PHOTOS}</p>
+          </fieldset>
+          {editorError && <p role="alert" className="text-sm text-destructive">{t(editorError)}</p>}
+          {uploadingPhoto && <p role="status" className="text-sm">{t('Uploading photo…')}</p>}
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="outline" disabled={uploadingPhoto} onClick={closeEditor}>{t('Cancel')}</Button>
+            <Button type="submit" disabled={uploadingPhoto}>{t(editor.photos.some(({ failed }) => failed) ? 'Retry and save' : 'Save item')}</Button>
+          </div>
+        </form>
+      </Dialog>}
       <details className="group px-4 py-2 sm:px-6">
         <summary className="flex min-h-11 list-none items-center justify-between gap-2 font-display font-semibold">
           {t('Recent donations')} <ChevronDown className="size-4 shrink-0 text-primary group-open:rotate-180" aria-hidden />

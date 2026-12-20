@@ -35,7 +35,10 @@ describe('Donations Module Integration Tests', () => {
         ],
         fulfilmentMethod: 'PICKUP',
         pickupLocation: { latitude: 25.5941, longitude: 85.1376 },
-        photos: [{ objectKey: 'donations/donor-1/bag1.jpg', contentType: 'image/jpeg' }],
+        photos: [
+          { objectKey: 'donations/donor-1/bag1.jpg', contentType: 'image/jpeg' },
+          { objectKey: 'donations/donor-1/bag2.jpg', contentType: 'image/jpeg' },
+        ],
         notes: 'Packed in labelled bags',
       });
 
@@ -45,6 +48,13 @@ describe('Donations Module Integration Tests', () => {
     expect(createRes.body.data.status).toBe('CREATED');
     expect(createRes.body.data.donationId).toBeTruthy();
     expect(harness.s3Tags.get('donations/donor-1/bag1.jpg')).toBe('attached');
+    expect(harness.s3Tags.get('donations/donor-1/bag2.jpg')).toBe('attached');
+    expect(createRes.body.data.items).toHaveLength(2);
+    const gallery = await request(harness.app)
+      .get(`/api/v1/donations/${createRes.body.data.donationId}/photos`)
+      .set('Authorization', `Bearer ${donorToken}`)
+      .expect(200);
+    expect(gallery.body.data).toEqual([expect.stringContaining('bag1.jpg'), expect.stringContaining('bag2.jpg')]);
 
     const myRes = await request(harness.app)
       .get('/api/v1/donations/my')
