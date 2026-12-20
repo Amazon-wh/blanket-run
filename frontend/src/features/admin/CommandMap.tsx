@@ -42,17 +42,46 @@ export function CommandMap({ pins, lines, selected, heatmap, onUnavailable, comp
     const instance = L.map(container.current, { scrollWheelZoom: false, maxZoom: 19 }).setView([25.60, 85.14], 12);
     instance.attributionControl.setPrefix(false);
     let loadTimeout: number | undefined;
-    try {
-      const basemap = maplibreGL({ style: 'https://tiles.openfreemap.org/styles/liberty' }).addTo(instance);
-      if (onUnavailable) {
-        loadTimeout = window.setTimeout(onUnavailable, 12000);
-        basemap.getMaplibreMap().once('load', () => window.clearTimeout(loadTimeout));
+    let fallbackAdded = false;
+    const addOsmFallback = () => {
+      if (fallbackAdded) return;
+      fallbackAdded = true;
+      window.clearTimeout(loadTimeout);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      }).addTo(instance);
+    };
+    const webgl = document.createElement('canvas').getContext('webgl2');
+    if (webgl) {
+      webgl.getExtension('WEBGL_lose_context')?.loseContext();
+      let basemap: ReturnType<typeof maplibreGL> | undefined;
+      let loaded = false;
+      const switchToFallback = () => {
+        if (loaded || fallbackAdded) return;
+        if (basemap) {
+          try { instance.removeLayer(basemap); } catch { /* ignore cleanup errors */ }
+          basemap = undefined;
+        }
+        addOsmFallback();
+      };
+      try {
+        basemap = maplibreGL({ style: 'https://tiles.openfreemap.org/styles/liberty' }).addTo(instance);
+        const glMap = basemap.getMaplibreMap();
+        glMap.once('load', () => {
+          loaded = true;
+          window.clearTimeout(loadTimeout);
+        });
+        glMap.on('error', () => {
+          if (!loaded) switchToFallback();
+        });
+        loadTimeout = window.setTimeout(() => {
+          if (!loaded) switchToFallback();
+        }, 12000);
+      } catch {
+        switchToFallback();
       }
-    } catch (error) {
-      instance.remove();
-      if (!onUnavailable) throw error;
-      onUnavailable();
-      return;
+    } else {
+      addOsmFallback();
     }
     const observer = new ResizeObserver(() => instance.invalidateSize({ pan: false }));
     observer.observe(container.current);
