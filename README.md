@@ -13,6 +13,8 @@ The platform brings donation intake, inventory visibility, shelter
 requests, volunteer dispatch, delivery tracking, and administrator
 oversight into one application.
 
+**Live app:** [Open Aashray](https://blanket-run-7d20vp.amplify.app)
+
 ## Table of contents
 
 -   [Problem](#problem)
